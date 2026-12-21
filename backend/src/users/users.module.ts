@@ -3,7 +3,8 @@ import { ApiBearerAuth, ApiTags, PartialType } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { IsBoolean, IsEmail, IsEnum, IsOptional, IsString, MinLength } from 'class-validator';
 import { hashPassword, publicUser } from '../auth/auth.service';
-import { LOGIN_ROLES, MANAGEMENT_ROLES, Roles } from '../common/auth.decorators';
+import { LOGIN_ROLES, Roles } from '../common/auth.decorators';
+import { RequirePermissions } from '../common/permissions';
 import { PrismaService } from '../common/prisma.service';
 
 export class CreateUserDto {
@@ -89,13 +90,13 @@ export class UsersService {
 export class UsersController {
   constructor(private users: UsersService) {}
 
-  @Roles(...MANAGEMENT_ROLES)
+  @RequirePermissions('MANAGE_PROJECTS')
   @Get()
   list(@Query('role') role?: Role, @Query('search') search?: string, @Query('includeInactive') includeInactive?: string) {
     return this.users.list(role, search, includeInactive === 'true');
   }
 
-  @Roles(...MANAGEMENT_ROLES)
+  @RequirePermissions('MANAGE_PROJECTS')
   @Get(':id')
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.users.get(id);

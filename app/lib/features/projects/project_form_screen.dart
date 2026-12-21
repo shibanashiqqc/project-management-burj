@@ -151,8 +151,8 @@ class _ProjectFormScreenState extends ConsumerState<ProjectFormScreen> {
     }
     final clients = ref.watch(clientsProvider).value ?? const <Client>[];
     final users = (ref.watch(usersProvider).value ?? const <AppUser>[]).where((u) => u.active).toList();
-    final supervisors = users.where((u) => u.role == Role.supervisor || u.role == Role.manager || u.role == Role.admin).toList();
-    final employees = users.where((u) => u.role == Role.employee || u.role == Role.supervisor).toList();
+    final supervisors = users.where((u) => const {Role.supervisor, Role.engineer, Role.manager, Role.admin}.contains(u.role)).toList();
+    final employees = users.where((u) => const {Role.employee, Role.supervisor, Role.engineer}.contains(u.role)).toList();
     final currency = ref.watch(settingsProvider).value?.currency;
 
     return Form(

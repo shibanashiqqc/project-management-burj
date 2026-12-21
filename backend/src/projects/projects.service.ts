@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/com
 import { AttachmentCategory, NotificationType, Prisma, ProjectStatus, Role, SnagStatus } from '@prisma/client';
 import { FinanceService } from '../accounts/finance.service';
 import { AuthUser } from '../common/auth.decorators';
+import { PermissionsService } from '../common/permissions';
 import { PrismaService } from '../common/prisma.service';
 import { ProjectAccessService } from '../common/project-access.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -26,6 +27,7 @@ export class ProjectsService {
     private access: ProjectAccessService,
     private finance: FinanceService,
     private notifications: NotificationsService,
+    private permissions: PermissionsService,
   ) {}
 
   private mapDates<T extends Record<string, any>>(dto: T) {
@@ -167,7 +169,9 @@ export class ProjectsService {
     if (supervisorId) {
       const sup = await this.prisma.user.findUnique({ where: { id: supervisorId } });
       if (!sup || !sup.active) throw new BadRequestException('Supervisor not found or inactive');
-      if (sup.role === Role.EMPLOYEE || sup.role === Role.ACCOUNTS) throw new BadRequestException('Supervisor must be a Site Supervisor, Project Manager or Main Admin');
+      const perms = await this.permissions.forRole(sup.role);
+      const ok = sup.role === Role.ADMIN || perms.includes('RECORD_SITE') || perms.includes('MANAGE_PROJECTS');
+      if (!ok) throw new BadRequestException('Supervisor must be someone who can record site work (Site Supervisor, Engineer, Project Manager or Main Admin)');
     }
     if (memberIds.length) {
       const count = await this.prisma.user.count({ where: { id: { in: memberIds }, active: true } });

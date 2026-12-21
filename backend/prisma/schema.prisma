@@ -15,6 +15,7 @@ enum Role {
   ADMIN
   MANAGER
   SUPERVISOR
+  ENGINEER
   ACCOUNTS
   EMPLOYEE
 }
@@ -436,4 +437,13 @@ model Setting {
   retentionWarningDays    Int      @default(14)
   autoArchiveAfterDays    Int      @default(30)
   updatedAt               DateTime @updatedAt
+}
+
+/// Privileges the Main Admin grants to each role (see src/common/permissions.ts).
+/// ADMIN always has every privilege and has no rows here.
+model RolePermission {
+  role       Role
+  permission String @db.VarChar(64)
+
+  @@id([role, permission])
 }

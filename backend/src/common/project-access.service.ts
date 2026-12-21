@@ -1,24 +1,29 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, Role } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { AuthUser } from './auth.decorators';
+import { can } from './permissions';
 import { PrismaService } from './prisma.service';
 
 @Injectable()
 export class ProjectAccessService {
   constructor(private prisma: PrismaService) {}
 
-  /** Admin and Project Manager: may change any project. */
+  /** May change any project (Manage projects privilege). */
   static isManagement(user: AuthUser) {
-    return user.role === Role.ADMIN || user.role === Role.MANAGER;
+    return can(user, 'MANAGE_PROJECTS');
   }
 
-  /** Admin, Project Manager and Accounts see every project. */
+  /** Sees every project, not just the ones they are assigned to. */
   static seesAllProjects(user: AuthUser) {
-    return ProjectAccessService.isManagement(user) || user.role === Role.ACCOUNTS;
+    return can(user, 'VIEW_ALL_PROJECTS') || can(user, 'MANAGE_PROJECTS');
   }
 
   static seesFinance(user: AuthUser) {
-    return ProjectAccessService.seesAllProjects(user);
+    return can(user, 'VIEW_FINANCE');
+  }
+
+  static recordsSite(user: AuthUser) {
+    return can(user, 'RECORD_SITE');
   }
 
   /** Prisma filter limiting projects to the ones the user may see. */
@@ -39,11 +44,12 @@ export class ProjectAccessService {
     throw new ForbiddenException('You are not assigned to this project');
   }
 
-  /** Supervisors may only write to projects they supervise. */
+  /** Site records: managers on any project; people with "Record site work" on projects they supervise or are assigned to. */
   async assertSiteWrite(user: AuthUser, projectId: string) {
     const project = await this.assertAccess(user, projectId);
     if (ProjectAccessService.isManagement(user)) return project;
-    if (user.role === Role.SUPERVISOR && project.supervisorId === user.id) return project;
-    throw new ForbiddenException('Only the project supervisor or a project manager can do this');
+    const assigned = project.supervisorId === user.id || project.members.length > 0;
+    if (ProjectAccessService.recordsSite(user) && assigned) return project;
+    throw new ForbiddenException('Only the project supervisor, an assigned engineer or a project manager can do this');
   }
 }

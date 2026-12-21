@@ -10,6 +10,8 @@ import { ClientsModule } from './clients/clients.module';
 import { DecimalInterceptor } from './common/decimal.interceptor';
 import { JwtAuthGuard, RolesGuard } from './common/guards';
 import { PrismaModule } from './common/prisma.service';
+import { PermissionsGuard, PermissionsModule } from './common/permissions';
+import { PermissionsAdminModule } from './permissions/permissions.module';
 import { ProjectAccessService } from './common/project-access.service';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { ExecutionModule } from './execution/execution.module';
@@ -30,6 +32,8 @@ class AccessModule {}
     ScheduleModule.forRoot(),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
     PrismaModule,
+    PermissionsModule,
+    PermissionsAdminModule,
     AccessModule,
     SettingsModule,
     AuthModule,
@@ -48,6 +52,7 @@ class AccessModule {}
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
     { provide: APP_INTERCEPTOR, useClass: DecimalInterceptor },
   ],
 })

@@ -21,7 +21,7 @@ class SiteTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
     final open = project.status != ProjectStatus.closed && project.status != ProjectStatus.archived;
-    final canWrite = open && (user.role.canManageProjects || (user.role == Role.supervisor && project.supervisorId == user.id));
+    final canWrite = open && project.canRecordSite(user);
     return PageBody(
       onRefresh: () async {
         ref.invalidate(reportsProvider(project.id));

@@ -552,7 +552,7 @@ class _MobileShell extends ConsumerWidget {
       if (role.canManageProjects) (LucideIcons.folderPlus, 'New project', 'Client, LPO, scope and team', BadgeTone.brand, () => context.go('/projects/new')),
       if (role.canRecordSite) (LucideIcons.notebookPen, 'Daily report', 'Open a project, then Site work', BadgeTone.success, () => context.go('/projects?status=ONGOING')),
       if (role.canWriteFinance) (LucideIcons.receiptText, 'New invoice', 'Raise an invoice with VAT', BadgeTone.violet, () => context.go('/accounts')),
-      if (role.canManageProjects) (LucideIcons.building2, 'New client', 'Company, TRN and contacts', BadgeTone.info, () => context.go('/clients')),
+      if (role.canManageClients) (LucideIcons.building2, 'New client', 'Company, TRN and contacts', BadgeTone.info, () => context.go('/clients')),
       (LucideIcons.bell, 'Alerts', 'Deadlines, payments and more', BadgeTone.warning, () => context.go('/notifications')),
     ];
     showAppSheet<void>(

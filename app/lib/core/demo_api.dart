@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'api_client.dart';
+import 'models.dart';
 
 /// Offline stand-in for the backend, used by "Explore demo" on the login
 /// screen and by the screenshot tests. Holds realistic sample data in memory;
@@ -71,6 +72,26 @@ class DemoStore {
 
   int _seq = 100;
   String _id(String prefix) => '$prefix${_seq++}';
+
+  final Map<String, Set<String>> rolePerms = {for (final e in RolePermissions.defaults.entries) e.key: {...e.value}};
+
+  DemoJson get permissionMatrix => {
+        'permissions': [
+          for (final (key, label, description) in const [
+            (Perm.viewAllProjects, 'See all projects', 'Without this, only projects they supervise or are assigned to.'),
+            (Perm.manageProjects, 'Manage projects', 'Create, edit, assign people, plan tasks, close and archive projects. Includes seeing all projects.'),
+            (Perm.manageClients, 'Manage clients', 'Add and edit client companies.'),
+            (Perm.recordSite, 'Record site work', 'Daily reports, purchases, snags, task updates and site photos on their projects.'),
+            (Perm.viewFinance, 'See money', 'Contract values, invoices, costs and profit.'),
+            (Perm.manageFinance, 'Manage accounts', 'Create invoices, record payments and expenses. Includes seeing money.'),
+          ])
+            {'key': key, 'label': label, 'description': description},
+        ],
+        'roles': [
+          for (final r in const ['MANAGER', 'SUPERVISOR', 'ENGINEER', 'ACCOUNTS'])
+            {'role': r, 'permissions': rolePerms[r]!.toList(), 'defaults': RolePermissions.defaults[r]!.toList()},
+        ],
+      };
 
   DemoJson settings = {'id': 1, 'companyName': 'Burj Sydney', 'companyTrn': '100987654300003', 'currency': 'AED', 'vatRate': 5};
   final users = <DemoJson>[];
@@ -469,6 +490,20 @@ class DemoStore {
         return {'ok': true};
       case 'GET settings':
         return settings;
+      case 'GET permissions' || 'PUT permissions' || 'POST permissions':
+        if (role != 'ADMIN') throw ApiException('You do not have permission for this action', statusCode: 403);
+        if (method == 'PUT' && seg.length > 1) {
+          final next = (body['permissions'] as List).cast<String>().toSet();
+          if (next.contains(Perm.manageProjects)) next.add(Perm.viewAllProjects);
+          if (next.contains(Perm.manageFinance)) next.add(Perm.viewFinance);
+          rolePerms[seg[1]] = next;
+        }
+        if (method == 'POST') {
+          for (final e in RolePermissions.defaults.entries) {
+            rolePerms[e.key] = {...e.value};
+          }
+        }
+        return permissionMatrix;
       case 'PATCH settings':
         settings = {...settings, ...body};
         return settings;

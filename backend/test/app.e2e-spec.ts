@@ -316,6 +316,60 @@ describe('Project management API (e2e)', () => {
     });
   });
 
+  describe('engineer role and editable privileges', () => {
+    it('Main Admin creates an Engineer who signs in with the default privileges', async () => {
+      const u = await api().post('/api/users').set(as('admin')).send({ name: 'Eng One', role: 'ENGINEER', email: 'eng@test.local', password: PASSWORD }).expect(201);
+      ids.eng = u.body.id;
+      const res = await api().post('/api/auth/login').send({ email: 'eng@test.local', password: PASSWORD }).expect(200);
+      tok.eng = res.body.accessToken;
+      expect(res.body.user.permissions).toEqual(['RECORD_SITE']);
+      const me = await api().get('/api/auth/me').set(as('eng')).expect(200);
+      expect(me.body.role).toBe('ENGINEER');
+    });
+
+    it('an Engineer records site work only on projects they are assigned to', async () => {
+      await api().post(`/api/projects/${ids.project}/snags`).set(as('eng')).send({ description: 'Before assignment' }).expect(403);
+      await api().put(`/api/projects/${ids.project}/members`).set(as('pm')).send({ userIds: [ids.worker, ids.eng] }).expect(200);
+      await api().post(`/api/projects/${ids.project}/snags`).set(as('eng')).send({ description: 'Bolt missing on column 7' }).expect(201);
+      const p = await api().get(`/api/projects/${ids.project}`).set(as('eng')).expect(200);
+      expect(p.body.contractValue).toBeUndefined();
+      await api().get('/api/accounts/overview').set(as('eng')).expect(403);
+      await api().post('/api/clients').set(as('eng')).send({ companyName: 'Nope LLC' }).expect(403);
+    });
+
+    it('only the Main Admin can read and change privileges', async () => {
+      await api().get('/api/permissions').set(as('pm')).expect(403);
+      await api().put('/api/permissions/ENGINEER').set(as('pm')).send({ permissions: [] }).expect(403);
+      const m = await api().get('/api/permissions').set(as('admin')).expect(200);
+      expect(m.body.roles.map((r: { role: string }) => r.role)).toEqual(['MANAGER', 'SUPERVISOR', 'ENGINEER', 'ACCOUNTS']);
+      expect(m.body.permissions).toHaveLength(6);
+      await api().put('/api/permissions/ADMIN').set(as('admin')).send({ permissions: [] }).expect(400);
+      await api().put('/api/permissions/ENGINEER').set(as('admin')).send({ permissions: ['HACK'] }).expect(400);
+    });
+
+    it('granting a privilege takes effect immediately, and implied ones are added', async () => {
+      const res = await api().put('/api/permissions/ENGINEER').set(as('admin')).send({ permissions: ['RECORD_SITE', 'MANAGE_FINANCE'] }).expect(200);
+      const eng = res.body.roles.find((r: { role: string }) => r.role === 'ENGINEER');
+      expect(eng.permissions).toEqual(['RECORD_SITE', 'VIEW_FINANCE', 'MANAGE_FINANCE']);
+      await api().get('/api/accounts/overview').set(as('eng')).expect(200);
+      const p = await api().get(`/api/projects/${ids.project}`).set(as('eng')).expect(200);
+      expect(Number(p.body.contractValue)).toBe(50000);
+    });
+
+    it('removing a privilege blocks it, even for Project Managers', async () => {
+      await api().put('/api/permissions/MANAGER').set(as('admin')).send({ permissions: ['VIEW_ALL_PROJECTS', 'MANAGE_PROJECTS', 'RECORD_SITE', 'VIEW_FINANCE'] }).expect(200);
+      await api().post('/api/clients').set(as('pm')).send({ companyName: 'Blocked LLC' }).expect(403);
+      await api().get('/api/clients').set(as('pm')).expect(200);
+    });
+
+    it('resets every role to the default privileges', async () => {
+      const res = await api().post('/api/permissions/reset').set(as('admin')).expect(200);
+      expect(res.body.roles.find((r: { role: string }) => r.role === 'ENGINEER').permissions).toEqual(['RECORD_SITE']);
+      expect(res.body.roles.find((r: { role: string }) => r.role === 'MANAGER').permissions).toContain('MANAGE_CLIENTS');
+      await api().get('/api/accounts/overview').set(as('eng')).expect(403);
+    });
+  });
+
   it('runs the daily checks from a cron job only with the cron key', async () => {
     await api().post('/api/notifications/cron').expect(403);
     await api().post('/api/notifications/cron').set('X-Cron-Key', 'wrong-key-here').expect(403);

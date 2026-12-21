@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { LOGIN_ROLES } from '../common/auth.decorators';
+import { PermissionsService } from '../common/permissions';
 import { PrismaService } from '../common/prisma.service';
 
 export const hashPassword = (plain: string) => bcrypt.hash(plain, 10);
@@ -13,7 +14,7 @@ export function publicUser<T extends { passwordHash?: string | null }>(u: T): Om
 
 @Injectable()
 export class AuthService {
-  constructor(private prisma: PrismaService, private jwt: JwtService) {}
+  constructor(private prisma: PrismaService, private jwt: JwtService, private perms: PermissionsService) {}
 
   async login(email: string, password: string) {
     const user = await this.prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
@@ -21,12 +22,12 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
     const accessToken = await this.jwt.signAsync({ sub: user.id, role: user.role });
-    return { accessToken, user: publicUser(user) };
+    return { accessToken, user: { ...publicUser(user), permissions: await this.perms.forRole(user.role) } };
   }
 
   async me(userId: string) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    return publicUser(user);
+    return { ...publicUser(user), permissions: await this.perms.forRole(user.role) };
   }
 
   async changePassword(userId: string, current: string, next: string) {

@@ -4,10 +4,42 @@ double? _d(dynamic v) => v == null ? null : (v as num).toDouble();
 DateTime? _dt(dynamic v) => v == null ? null : DateTime.parse(v as String).toLocal();
 String? _s(dynamic v) => v as String?;
 
+/// Privileges the Main Admin grants per role (server: src/common/permissions.ts).
+class Perm {
+  static const viewAllProjects = 'VIEW_ALL_PROJECTS';
+  static const manageProjects = 'MANAGE_PROJECTS';
+  static const manageClients = 'MANAGE_CLIENTS';
+  static const recordSite = 'RECORD_SITE';
+  static const viewFinance = 'VIEW_FINANCE';
+  static const manageFinance = 'MANAGE_FINANCE';
+}
+
+/// What each role may do. Starts with the server defaults; the signed-in user's
+/// own role is replaced with what the server sends on sign-in.
+class RolePermissions {
+  static const defaults = <String, Set<String>>{
+    'MANAGER': {Perm.viewAllProjects, Perm.manageProjects, Perm.manageClients, Perm.recordSite, Perm.viewFinance},
+    'SUPERVISOR': {Perm.recordSite},
+    'ENGINEER': {Perm.recordSite},
+    'ACCOUNTS': {Perm.viewAllProjects, Perm.viewFinance, Perm.manageFinance},
+  };
+  static final Map<String, Set<String>> _granted = {for (final e in defaults.entries) e.key: {...e.value}};
+
+  static void set(String role, Iterable<String> permissions) => _granted[role] = {...permissions};
+  static void reset() {
+    _granted
+      ..clear()
+      ..addAll({for (final e in defaults.entries) e.key: {...e.value}});
+  }
+
+  static bool has(Role role, String permission) => role == Role.admin || (_granted[role.api]?.contains(permission) ?? false);
+}
+
 enum Role {
   admin('ADMIN', 'Main Admin'),
   manager('MANAGER', 'Project Manager'),
   supervisor('SUPERVISOR', 'Site Supervisor'),
+  engineer('ENGINEER', 'Engineer'),
   accounts('ACCOUNTS', 'Accounts'),
   employee('EMPLOYEE', 'Employee');
 
@@ -17,11 +49,13 @@ enum Role {
 
   static Role parse(String v) => Role.values.firstWhere((r) => r.api == v, orElse: () => Role.employee);
 
-  bool get canManageProjects => this == admin || this == manager;
-  bool get seesAllProjects => canManageProjects || this == accounts;
-  bool get seesFinance => seesAllProjects;
-  bool get canWriteFinance => this == admin || this == accounts;
-  bool get canRecordSite => this == admin || this == manager || this == supervisor;
+  bool get canManageProjects => RolePermissions.has(this, Perm.manageProjects);
+  bool get seesAllProjects => canManageProjects || RolePermissions.has(this, Perm.viewAllProjects);
+  bool get seesFinance => RolePermissions.has(this, Perm.viewFinance) || canWriteFinance;
+  bool get canWriteFinance => RolePermissions.has(this, Perm.manageFinance);
+  bool get canManageClients => RolePermissions.has(this, Perm.manageClients);
+  /// Records daily reports, purchases, snags and site photos on projects they are on.
+  bool get canRecordSite => RolePermissions.has(this, Perm.recordSite);
   bool get canLogin => this != employee;
 }
 
@@ -35,7 +69,13 @@ class AppUser {
   final String? designation;
   final bool active;
 
-  factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
+  factory AppUser.fromJson(Map<String, dynamic> j) {
+    // Sign-in and /auth/me carry the user's own privileges.
+    if (j['permissions'] is List && j['role'] is String) RolePermissions.set(j['role'] as String, (j['permissions'] as List).cast<String>());
+    return AppUser._fromJson(j);
+  }
+
+  factory AppUser._fromJson(Map<String, dynamic> j) => AppUser(
         id: j['id'],
         name: j['name'],
         role: Role.parse(j['role'] ?? 'EMPLOYEE'),
@@ -172,6 +212,10 @@ class Project {
   List<String> get closeBlockers => ((json['closeBlockers'] as List?) ?? []).cast<String>();
   List<AppUser> get members =>
       ((json['members'] as List?) ?? []).map((m) => AppUser.fromJson(m['user'] as Map<String, dynamic>)).toList();
+  /// Supervises the project or is assigned to it.
+  bool isOn(String userId) => supervisorId == userId || members.any((m) => m.id == userId);
+  /// May add daily reports, purchases, snags and site photos here.
+  bool canRecordSite(AppUser u) => u.role.canManageProjects || (u.role.canRecordSite && isOn(u.id));
   Map<String, dynamic> get taskSummary => (json['taskSummary'] as Map<String, dynamic>?) ?? {};
 
   bool get isOverdue {
@@ -267,11 +311,13 @@ enum AttachmentCategory {
   static const siteCategories = [photo, beforePhoto, finalPhoto, dailyReport, purchaseBill, completionCertificate];
   static const accountsCategories = [invoice, purchaseBill, document];
 
-  static List<AttachmentCategory> uploadableBy(Role role) {
+  /// [onProject]: the user supervises or is assigned to the project (needed for site uploads).
+  static List<AttachmentCategory> uploadableBy(Role role, {bool onProject = true}) {
     if (role.canManageProjects) return values;
-    if (role == Role.accounts) return accountsCategories;
-    if (role == Role.supervisor) return siteCategories;
-    return const [];
+    return {
+      if (role.canWriteFinance) ...accountsCategories,
+      if (role.canRecordSite && onProject) ...siteCategories,
+    }.toList();
   }
 }
 
