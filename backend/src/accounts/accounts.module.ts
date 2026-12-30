@@ -1,7 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Injectable, Module, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { PaymentStatus, Prisma } from '@prisma/client';
-import { FINANCE_VIEW_ROLES, FINANCE_WRITE_ROLES, Roles } from '../common/auth.decorators';
+import { RequirePermissions } from '../common/permissions';
 import { PrismaService } from '../common/prisma.service';
 import { SettingsService } from '../settings/settings.module';
 import { CreateExpenseDto, CreateInvoiceDto, CreatePaymentDto, InvoiceQueryDto, UpdateExpenseDto, UpdateInvoiceDto } from './accounts.dto';
@@ -18,7 +18,7 @@ export class AccountsService {
       where: {
         ...(q.projectId ? { projectId: q.projectId } : {}),
         ...(q.paymentStatus ? { paymentStatus: q.paymentStatus } : {}),
-        ...(q.search ? { OR: [{ invoiceNumber: { contains: q.search, mode: 'insensitive' } }, { companyName: { contains: q.search, mode: 'insensitive' } }] } : {}),
+        ...(q.search ? { OR: [{ invoiceNumber: { contains: q.search } }, { companyName: { contains: q.search } }] } : {}),
       },
       orderBy: { invoiceDate: 'desc' },
       include: { project: { select: { id: true, code: true, name: true } } },
@@ -161,7 +161,7 @@ const P = ParseUUIDPipe;
 
 @ApiTags('accounts')
 @ApiBearerAuth()
-@Roles(...FINANCE_VIEW_ROLES)
+@RequirePermissions('VIEW_FINANCE')
 @Controller()
 export class AccountsController {
   constructor(private s: AccountsService) {}
@@ -169,16 +169,16 @@ export class AccountsController {
   @Get('accounts/overview') overview() { return this.s.overview(); }
   @Get('invoices') listInvoices(@Query() q: InvoiceQueryDto) { return this.s.listInvoices(q); }
   @Get('invoices/:id') getInvoice(@Param('id', P) id: string) { return this.s.getInvoice(id); }
-  @Roles(...FINANCE_WRITE_ROLES) @Post('invoices') createInvoice(@Body() dto: CreateInvoiceDto) { return this.s.createInvoice(dto); }
-  @Roles(...FINANCE_WRITE_ROLES) @Patch('invoices/:id') updateInvoice(@Param('id', P) id: string, @Body() dto: UpdateInvoiceDto) { return this.s.updateInvoice(id, dto); }
-  @Roles(...FINANCE_WRITE_ROLES) @Delete('invoices/:id') deleteInvoice(@Param('id', P) id: string) { return this.s.deleteInvoice(id); }
-  @Roles(...FINANCE_WRITE_ROLES) @Post('invoices/:id/payments') addPayment(@Param('id', P) id: string, @Body() dto: CreatePaymentDto) { return this.s.addPayment(id, dto); }
-  @Roles(...FINANCE_WRITE_ROLES) @Delete('payments/:id') deletePayment(@Param('id', P) id: string) { return this.s.deletePayment(id); }
+  @RequirePermissions('MANAGE_FINANCE') @Post('invoices') createInvoice(@Body() dto: CreateInvoiceDto) { return this.s.createInvoice(dto); }
+  @RequirePermissions('MANAGE_FINANCE') @Patch('invoices/:id') updateInvoice(@Param('id', P) id: string, @Body() dto: UpdateInvoiceDto) { return this.s.updateInvoice(id, dto); }
+  @RequirePermissions('MANAGE_FINANCE') @Delete('invoices/:id') deleteInvoice(@Param('id', P) id: string) { return this.s.deleteInvoice(id); }
+  @RequirePermissions('MANAGE_FINANCE') @Post('invoices/:id/payments') addPayment(@Param('id', P) id: string, @Body() dto: CreatePaymentDto) { return this.s.addPayment(id, dto); }
+  @RequirePermissions('MANAGE_FINANCE') @Delete('payments/:id') deletePayment(@Param('id', P) id: string) { return this.s.deletePayment(id); }
 
   @Get('projects/:projectId/expenses') listExpenses(@Param('projectId', P) id: string) { return this.s.listExpenses(id); }
-  @Roles(...FINANCE_WRITE_ROLES) @Post('projects/:projectId/expenses') createExpense(@Param('projectId', P) id: string, @Body() dto: CreateExpenseDto) { return this.s.createExpense(id, dto); }
-  @Roles(...FINANCE_WRITE_ROLES) @Patch('expenses/:id') updateExpense(@Param('id', P) id: string, @Body() dto: UpdateExpenseDto) { return this.s.updateExpense(id, dto); }
-  @Roles(...FINANCE_WRITE_ROLES) @Delete('expenses/:id') deleteExpense(@Param('id', P) id: string) { return this.s.deleteExpense(id); }
+  @RequirePermissions('MANAGE_FINANCE') @Post('projects/:projectId/expenses') createExpense(@Param('projectId', P) id: string, @Body() dto: CreateExpenseDto) { return this.s.createExpense(id, dto); }
+  @RequirePermissions('MANAGE_FINANCE') @Patch('expenses/:id') updateExpense(@Param('id', P) id: string, @Body() dto: UpdateExpenseDto) { return this.s.updateExpense(id, dto); }
+  @RequirePermissions('MANAGE_FINANCE') @Delete('expenses/:id') deleteExpense(@Param('id', P) id: string) { return this.s.deleteExpense(id); }
   @Get('projects/:projectId/finance') projectFinance(@Param('projectId', P) id: string) { return this.s.projectSummary(id); }
 }
 

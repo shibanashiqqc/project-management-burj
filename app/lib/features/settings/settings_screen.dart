@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/form_fields.dart';
 import '../auth/auth_controller.dart';
+import 'role_privileges.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -37,6 +38,7 @@ class SettingsScreen extends ConsumerWidget {
           ]),
         ),
         if (user.role == Role.admin) const _CompanySettings(),
+        if (user.role == Role.admin) const RolePrivilegesSection(),
         const _ChangePassword(),
         SectionCard(
           title: 'This device',

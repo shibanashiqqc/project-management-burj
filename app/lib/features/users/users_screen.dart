@@ -37,6 +37,7 @@ class UsersScreen extends ConsumerWidget {
                       Role.admin => LucideIcons.shieldCheck,
                       Role.manager => LucideIcons.userCog,
                       Role.supervisor => LucideIcons.hardHat,
+                      Role.engineer => LucideIcons.draftingCompass,
                       Role.accounts => LucideIcons.landmark,
                       Role.employee => LucideIcons.users,
                     },

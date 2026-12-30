@@ -26,7 +26,7 @@ IconData noticeIcon(NoticeCategory c) => switch (c) {
     };
 
 /// Roles a notice can be addressed to.
-const noticeAudienceRoles = [Role.manager, Role.supervisor, Role.accounts];
+const noticeAudienceRoles = [Role.manager, Role.supervisor, Role.engineer, Role.accounts];
 
 void refreshNotices(WidgetRef ref) {
   ref.invalidate(noticesProvider);

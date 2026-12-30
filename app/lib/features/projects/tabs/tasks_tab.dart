@@ -16,7 +16,7 @@ class TasksTab extends ConsumerWidget {
   const TasksTab({super.key, required this.project});
   final Project project;
 
-  bool _canEdit(AppUser u) => u.role.canManageProjects || (u.role == Role.supervisor && project.supervisorId == u.id);
+  bool _canEdit(AppUser u) => project.canRecordSite(u);
 
   void _refresh(WidgetRef ref) {
     ref.invalidate(tasksProvider(project.id));

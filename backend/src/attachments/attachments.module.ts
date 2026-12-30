@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { AttachmentCategory, Role } from '@prisma/client';
+import { can } from '../common/permissions';
 import { IsEnum, IsOptional, IsUUID } from 'class-validator';
 import { randomUUID } from 'crypto';
 import type { Response } from 'express';
@@ -46,13 +47,15 @@ export class AttachmentsService {
 
   private assertCategoryAllowed(user: AuthUser, category: AttachmentCategory, write: boolean) {
     if (ProjectAccessService.isManagement(user)) return;
-    if (user.role === Role.ACCOUNTS) {
-      if (write && !ACCOUNTS_CATEGORIES.includes(category)) throw new ForbiddenException('Accounts can upload invoices, bills and documents only');
-      return;
+    if (FINANCE_CATEGORIES.includes(category) && !ProjectAccessService.seesFinance(user)) throw new ForbiddenException('Finance documents are restricted');
+    if (!write) return;
+    const finance = can(user, 'MANAGE_FINANCE');
+    const site = ProjectAccessService.recordsSite(user);
+    if (!finance && !site) throw new ForbiddenException('Only supervisors, engineers, accounts and managers can upload');
+    const allowed = new Set([...(finance ? ACCOUNTS_CATEGORIES : []), ...(site ? SITE_CATEGORIES : [])]);
+    if (!allowed.has(category)) {
+      throw new ForbiddenException(finance && !site ? 'Accounts can upload invoices, bills and documents only' : 'Supervisors can upload site documents only');
     }
-    if (FINANCE_CATEGORIES.includes(category)) throw new ForbiddenException('Finance documents are restricted');
-    if (write && user.role !== Role.SUPERVISOR) throw new ForbiddenException('Only supervisors and managers can upload');
-    if (write && !SITE_CATEGORIES.includes(category)) throw new ForbiddenException('Supervisors can upload site documents only');
   }
 
   async list(user: AuthUser, projectId: string, category?: AttachmentCategory) {
@@ -69,7 +72,8 @@ export class AttachmentsService {
     if (!file) throw new BadRequestException('File is required');
     if (!ALLOWED_MIME.includes(file.mimetype)) throw new BadRequestException(`File type ${file.mimetype} is not allowed`);
     this.assertCategoryAllowed(user, dto.category, true);
-    if (user.role !== Role.SUPERVISOR) await this.access.assertAccess(user, projectId);
+    // Managers and accounts uploads only need access; site uploads need the person to be on the project.
+    if (ProjectAccessService.isManagement(user) || (can(user, 'MANAGE_FINANCE') && ACCOUNTS_CATEGORIES.includes(dto.category))) await this.access.assertAccess(user, projectId);
     else await this.access.assertSiteWrite(user, projectId);
     await this.assertLinkedRecords(projectId, dto);
     const storageKey = `${projectId}/${randomUUID()}${extname(file.originalname).toLowerCase().slice(0, 10)}`;

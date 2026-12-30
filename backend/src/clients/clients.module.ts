@@ -1,7 +1,7 @@
 import { Body, ConflictException, Controller, Delete, Get, Injectable, Module, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags, PartialType } from '@nestjs/swagger';
 import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
-import { MANAGEMENT_ROLES, Roles } from '../common/auth.decorators';
+import { RequireAnyPermission, RequirePermissions } from '../common/permissions';
 import { PrismaService } from '../common/prisma.service';
 
 export class CreateClientDto {
@@ -21,7 +21,7 @@ export class ClientsService {
 
   list(search?: string) {
     return this.prisma.client.findMany({
-      where: search ? { companyName: { contains: search, mode: 'insensitive' } } : {},
+      where: search ? { companyName: { contains: search } } : {},
       orderBy: { companyName: 'asc' },
       include: { _count: { select: { projects: true } } },
     });
@@ -48,15 +48,15 @@ export class ClientsService {
 
 @ApiTags('clients')
 @ApiBearerAuth()
-@Roles(...MANAGEMENT_ROLES)
 @Controller('clients')
 export class ClientsController {
   constructor(private clients: ClientsService) {}
-  @Get() list(@Query('search') search?: string) { return this.clients.list(search); }
-  @Get(':id') get(@Param('id', ParseUUIDPipe) id: string) { return this.clients.get(id); }
-  @Post() create(@Body() dto: CreateClientDto) { return this.clients.create(dto); }
-  @Patch(':id') update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateClientDto) { return this.clients.update(id, dto); }
-  @Delete(':id') remove(@Param('id', ParseUUIDPipe) id: string) { return this.clients.remove(id); }
+  // Project managers pick a client when creating a project, so they can read the list.
+  @RequireAnyPermission('MANAGE_CLIENTS', 'MANAGE_PROJECTS') @Get() list(@Query('search') search?: string) { return this.clients.list(search); }
+  @RequireAnyPermission('MANAGE_CLIENTS', 'MANAGE_PROJECTS') @Get(':id') get(@Param('id', ParseUUIDPipe) id: string) { return this.clients.get(id); }
+  @RequirePermissions('MANAGE_CLIENTS') @Post() create(@Body() dto: CreateClientDto) { return this.clients.create(dto); }
+  @RequirePermissions('MANAGE_CLIENTS') @Patch(':id') update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateClientDto) { return this.clients.update(id, dto); }
+  @RequirePermissions('MANAGE_CLIENTS') @Delete(':id') remove(@Param('id', ParseUUIDPipe) id: string) { return this.clients.remove(id); }
 }
 
 @Module({ controllers: [ClientsController], providers: [ClientsService] })

@@ -81,7 +81,7 @@ export class TasksService {
     await this.access.assertAccess(user, task.projectId);
     const isAssignee = task.assigneeId === user.id;
     let canManage = ProjectAccessService.isManagement(user);
-    if (!canManage && user.role === Role.SUPERVISOR) {
+    if (!canManage && ProjectAccessService.recordsSite(user)) {
       canManage = await this.access.assertSiteWrite(user, task.projectId).then(() => true, () => false);
     }
     if (!canManage) {

@@ -40,7 +40,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       final role = auth.user!.role;
       final loc = state.matchedLocation;
       if (loc.startsWith('/accounts') && !role.seesFinance) return '/';
-      if ((loc.startsWith('/clients') || loc.startsWith('/users')) && !role.canManageProjects) return '/';
+      if (loc.startsWith('/clients') && !(role.canManageClients || role.canManageProjects)) return '/';
+      if (loc.startsWith('/users') && !role.canManageProjects) return '/';
       if (loc == '/projects/new' && !role.canManageProjects) return '/projects';
       return null;
     },
@@ -109,7 +110,7 @@ List<NavItem> navItemsFor(Role role) => [
       const NavItem('/', 'Dashboard', LucideIcons.layoutDashboard, LucideIcons.layoutDashboard),
       const NavItem('/projects', 'Projects', LucideIcons.folder, LucideIcons.folder),
       const NavItem('/notices', 'Notices', LucideIcons.megaphone, LucideIcons.megaphone),
-      if (role.canManageProjects) const NavItem('/clients', 'Clients', LucideIcons.building2, LucideIcons.building2),
+      if (role.canManageClients || role.canManageProjects) const NavItem('/clients', 'Clients', LucideIcons.building2, LucideIcons.building2),
       if (role.seesFinance) const NavItem('/accounts', 'Accounts', LucideIcons.wallet, LucideIcons.wallet, section: 'Finance'),
       if (role.canManageProjects) const NavItem('/users', 'Team', LucideIcons.users, LucideIcons.users, section: 'Organisation'),
       const NavItem('/notifications', 'Alerts', LucideIcons.bell, LucideIcons.bell, section: 'Organisation'),

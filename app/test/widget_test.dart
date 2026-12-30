@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:burj_pm/core/api_client.dart';
+import 'package:burj_pm/core/models.dart';
+import 'package:burj_pm/core/providers.dart' show showDemoLogin;
 
 import 'fake_api.dart';
 
@@ -33,6 +35,8 @@ Future<FakeApi> pumpApp(WidgetTester tester, {required String role, String? toke
 }
 
 void main() {
+  // Client builds hide "Explore demo"; these tests use it.
+  showDemoLogin = true;
   testWidgets('signs in and lands on the dashboard', (tester) async {
     final api = await pumpApp(tester, role: 'MANAGER', token: null);
     expect(find.text('Sign in'), findsOneWidget);
@@ -253,5 +257,48 @@ void main() {
     await tester.tap(find.text('Demo mode · Exit'));
     await tester.pumpAndSettle();
     expect(find.text('Welcome back'), findsOneWidget);
+  });
+
+  testWidgets('Main Admin changes what Engineers can do', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(RolePermissions.reset);
+    final overrides = await testOverrides(ApiClient(baseUrl: 'http://127.0.0.1:9'), token: null);
+    await tester.pumpWidget(ProviderScope(overrides: overrides.where((o) => o != overrides.last).toList(), child: const BurjApp()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('demo-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('demo-ADMIN')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Roles & privileges'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('privileges-ENGINEER')), 300, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.byKey(const Key('privileges-ENGINEER')));
+    await tester.pumpAndSettle();
+    final finance = find.byKey(const Key('privilege-ENGINEER-MANAGE_FINANCE'));
+    await tester.scrollUntilVisible(finance, 200, scrollable: find.byType(Scrollable).first);
+    expect(tester.widget<SwitchListTile>(finance).value, isFalse);
+    await tester.tap(finance);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(finance).value, isTrue);
+    // "See money" comes with "Manage accounts" and cannot be switched off on its own.
+    final see = tester.widget<SwitchListTile>(find.byKey(const Key('privilege-ENGINEER-VIEW_FINANCE')));
+    expect(see.value, isTrue);
+    expect(see.onChanged, isNull);
+  });
+
+  test('roles follow the privileges sent by the server', () {
+    addTearDown(RolePermissions.reset);
+    expect(Role.engineer.canRecordSite, isTrue);
+    expect(Role.engineer.seesFinance, isFalse);
+    AppUser.fromJson({'id': 'e', 'name': 'Eng', 'role': 'ENGINEER', 'permissions': ['RECORD_SITE', 'VIEW_FINANCE']});
+    expect(Role.engineer.seesFinance, isTrue);
+    expect(Role.engineer.canWriteFinance, isFalse);
+    expect(Role.admin.canWriteFinance, isTrue);
+    expect(AttachmentCategory.uploadableBy(Role.engineer, onProject: false), isEmpty);
+    expect(AttachmentCategory.uploadableBy(Role.engineer), contains(AttachmentCategory.finalPhoto));
   });
 }

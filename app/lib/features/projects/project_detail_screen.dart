@@ -181,8 +181,7 @@ class _LifecycleCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
-    final role = user.role;
-    final canSite = role.canManageProjects || (role == Role.supervisor && p.supervisorId == user.id);
+    final canSite = p.canRecordSite(user);
     final steps = ['Planned', 'Ongoing', 'Completed', 'Closed', 'Archived'];
     final current = switch (p.status) {
       ProjectStatus.planned || ProjectStatus.onHold => 0,

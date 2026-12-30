@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { AttachmentCategory, NotificationType, PaymentStatus, ProjectStatus, Role } from '@prisma/client';
+import { PermissionsService } from '../common/permissions';
 import { PrismaService } from '../common/prisma.service';
 import { SettingsService } from '../settings/settings.module';
 import { NotificationsService } from './notifications.service';
@@ -16,7 +17,12 @@ const ACTIVE: ProjectStatus[] = [ProjectStatus.PLANNED, ProjectStatus.ONGOING, P
 @Injectable()
 export class NotificationSchedulerService {
   private readonly log = new Logger(NotificationSchedulerService.name);
-  constructor(private prisma: PrismaService, private notifications: NotificationsService, private settings: SettingsService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notifications: NotificationsService,
+    private settings: SettingsService,
+    private permissions: PermissionsService,
+  ) {}
 
   /** Runs every day at 07:00 Gulf time. */
   @Cron('0 7 * * *', { timeZone: process.env.TZ_NOTIFICATIONS ?? 'Asia/Dubai' })
@@ -32,8 +38,9 @@ export class NotificationSchedulerService {
   async runAll(now: Date): Promise<number> {
     const s = await this.settings.get();
     const today = startOfDay(now);
-    const managers = await this.notifications.usersWithRoles([Role.ADMIN, Role.MANAGER]);
-    const accounts = await this.notifications.usersWithRoles([Role.ADMIN, Role.ACCOUNTS]);
+    // Project alerts go to whoever manages projects, money alerts to whoever manages accounts.
+    const managers = await this.notifications.usersWithRoles(await this.permissions.rolesWith('MANAGE_PROJECTS'));
+    const accounts = await this.notifications.usersWithRoles(await this.permissions.rolesWith('MANAGE_FINANCE'));
     let total = 0;
     const send = async (users: (string | null)[], n: Parameters<NotificationsService['notifyUsers']>[1]) => {
       total += await this.notifications.notifyUsers(users, n);

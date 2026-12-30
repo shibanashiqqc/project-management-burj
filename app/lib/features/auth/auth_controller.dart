@@ -71,6 +71,7 @@ class AuthController extends Notifier<AuthState> {
   /// to a server and nothing is saved on the device.
   void startDemo(String role) {
     DemoApi.reset();
+    RolePermissions.reset();
     ref.read(demoRoleProvider.notifier).set(role);
     state = AuthState(AuthStatus.signedIn, token: 'demo', user: AppUser.fromJson(DemoApi(role: role).me));
   }
@@ -83,6 +84,7 @@ class AuthController extends Notifier<AuthState> {
     }
     await ref.read(pushProvider).stop();
     await ref.read(tokenStoreProvider).clear();
+    RolePermissions.reset();
     state = const AuthState(AuthStatus.signedOut);
   }
 }

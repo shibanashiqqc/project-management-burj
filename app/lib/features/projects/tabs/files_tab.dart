@@ -19,8 +19,7 @@ class FilesTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
     final async = ref.watch(attachmentsProvider(project.id));
-    final isOwnSupervisor = user.role == Role.supervisor && project.supervisorId == user.id;
-    final uploadable = user.role == Role.supervisor && !isOwnSupervisor ? <AttachmentCategory>[] : AttachmentCategory.uploadableBy(user.role);
+    final uploadable = AttachmentCategory.uploadableBy(user.role, onProject: project.isOn(user.id));
 
     Future<void> upload(AttachmentCategory cat) async {
       if (await pickAndUpload(context, ref, projectId: project.id, category: cat)) {

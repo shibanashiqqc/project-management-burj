@@ -3,7 +3,8 @@ import { ApiBearerAuth, ApiTags, PartialType } from '@nestjs/swagger';
 import { Prisma, SnagStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength } from 'class-validator';
-import { AuthUser, CurrentUser, SITE_ROLES, Roles } from '../common/auth.decorators';
+import { AuthUser, CurrentUser } from '../common/auth.decorators';
+import { RequireAnyPermission } from '../common/permissions';
 import { PrismaService } from '../common/prisma.service';
 import { ProjectAccessService } from '../common/project-access.service';
 
@@ -123,19 +124,19 @@ export class ExecutionController {
   constructor(private s: ExecutionService) {}
 
   @Get('projects/:projectId/daily-reports') listReports(@CurrentUser() u: AuthUser, @Param('projectId', P) id: string) { return this.s.listReports(u, id); }
-  @Roles(...SITE_ROLES) @Post('projects/:projectId/daily-reports') createReport(@CurrentUser() u: AuthUser, @Param('projectId', P) id: string, @Body() dto: DailyReportDto) { return this.s.createReport(u, id, dto); }
-  @Roles(...SITE_ROLES) @Patch('daily-reports/:id') updateReport(@CurrentUser() u: AuthUser, @Param('id', P) id: string, @Body() dto: UpdateDailyReportDto) { return this.s.updateReport(u, id, dto); }
-  @Roles(...SITE_ROLES) @Delete('daily-reports/:id') deleteReport(@CurrentUser() u: AuthUser, @Param('id', P) id: string) { return this.s.deleteReport(u, id); }
+  @RequireAnyPermission('MANAGE_PROJECTS', 'RECORD_SITE') @Post('projects/:projectId/daily-reports') createReport(@CurrentUser() u: AuthUser, @Param('projectId', P) id: string, @Body() dto: DailyReportDto) { return this.s.createReport(u, id, dto); }
+  @RequireAnyPermission('MANAGE_PROJECTS', 'RECORD_SITE') @Patch('daily-reports/:id') updateReport(@CurrentUser() u: AuthUser, @Param('id', P) id: string, @Body() dto: UpdateDailyReportDto) { return this.s.updateReport(u, id, dto); }
+  @RequireAnyPermission('MANAGE_PROJECTS', 'RECORD_SITE') @Delete('daily-reports/:id') deleteReport(@CurrentUser() u: AuthUser, @Param('id', P) id: string) { return this.s.deleteReport(u, id); }
 
   @Get('projects/:projectId/purchases') listPurchases(@CurrentUser() u: AuthUser, @Param('projectId', P) id: string) { return this.s.listPurchases(u, id); }
-  @Roles(...SITE_ROLES) @Post('projects/:projectId/purchases') createPurchase(@CurrentUser() u: AuthUser, @Param('projectId', P) id: string, @Body() dto: PurchaseDto) { return this.s.createPurchase(u, id, dto); }
-  @Roles(...SITE_ROLES) @Patch('purchases/:id') updatePurchase(@CurrentUser() u: AuthUser, @Param('id', P) id: string, @Body() dto: UpdatePurchaseDto) { return this.s.updatePurchase(u, id, dto); }
-  @Roles(...SITE_ROLES) @Delete('purchases/:id') deletePurchase(@CurrentUser() u: AuthUser, @Param('id', P) id: string) { return this.s.deletePurchase(u, id); }
+  @RequireAnyPermission('MANAGE_PROJECTS', 'RECORD_SITE') @Post('projects/:projectId/purchases') createPurchase(@CurrentUser() u: AuthUser, @Param('projectId', P) id: string, @Body() dto: PurchaseDto) { return this.s.createPurchase(u, id, dto); }
+  @RequireAnyPermission('MANAGE_PROJECTS', 'RECORD_SITE') @Patch('purchases/:id') updatePurchase(@CurrentUser() u: AuthUser, @Param('id', P) id: string, @Body() dto: UpdatePurchaseDto) { return this.s.updatePurchase(u, id, dto); }
+  @RequireAnyPermission('MANAGE_PROJECTS', 'RECORD_SITE') @Delete('purchases/:id') deletePurchase(@CurrentUser() u: AuthUser, @Param('id', P) id: string) { return this.s.deletePurchase(u, id); }
 
   @Get('projects/:projectId/snags') listSnags(@CurrentUser() u: AuthUser, @Param('projectId', P) id: string) { return this.s.listSnags(u, id); }
-  @Roles(...SITE_ROLES) @Post('projects/:projectId/snags') createSnag(@CurrentUser() u: AuthUser, @Param('projectId', P) id: string, @Body() dto: SnagDto) { return this.s.createSnag(u, id, dto); }
-  @Roles(...SITE_ROLES) @Patch('snags/:id') updateSnag(@CurrentUser() u: AuthUser, @Param('id', P) id: string, @Body() dto: UpdateSnagDto) { return this.s.updateSnag(u, id, dto); }
-  @Roles(...SITE_ROLES) @Delete('snags/:id') deleteSnag(@CurrentUser() u: AuthUser, @Param('id', P) id: string) { return this.s.deleteSnag(u, id); }
+  @RequireAnyPermission('MANAGE_PROJECTS', 'RECORD_SITE') @Post('projects/:projectId/snags') createSnag(@CurrentUser() u: AuthUser, @Param('projectId', P) id: string, @Body() dto: SnagDto) { return this.s.createSnag(u, id, dto); }
+  @RequireAnyPermission('MANAGE_PROJECTS', 'RECORD_SITE') @Patch('snags/:id') updateSnag(@CurrentUser() u: AuthUser, @Param('id', P) id: string, @Body() dto: UpdateSnagDto) { return this.s.updateSnag(u, id, dto); }
+  @RequireAnyPermission('MANAGE_PROJECTS', 'RECORD_SITE') @Delete('snags/:id') deleteSnag(@CurrentUser() u: AuthUser, @Param('id', P) id: string) { return this.s.deleteSnag(u, id); }
 }
 
 @Module({ controllers: [ExecutionController], providers: [ExecutionService] })
