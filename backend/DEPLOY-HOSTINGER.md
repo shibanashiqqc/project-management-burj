@@ -39,6 +39,8 @@ Import from GitHub (`shibanashiqqc/project-management-burj`, branch `main`) and 
 | `TZ_NOTIFICATIONS` | `Asia/Dubai` |
 | `CRON_SECRET` | 32+ random characters (see step 5) |
 | `CORS_ORIGIN` | leave unset (the Android and Windows apps do not need CORS) |
+| `MAINTENANCE_MODE` | optional, `true` blocks the apps (every API call answers "under maintenance"); set back to `false` and restart to reopen |
+| `MAINTENANCE_MESSAGE` | optional, the text the apps show during maintenance |
 | `FCM_SERVICE_ACCOUNT` | optional, Firebase service account JSON or base64 for Android push |
 
 Do not set `PORT`; Hostinger provides it.

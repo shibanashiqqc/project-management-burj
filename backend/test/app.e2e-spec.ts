@@ -370,6 +370,23 @@ describe('Project management API (e2e)', () => {
     });
   });
 
+  it('maintenance mode blocks every API call except health', async () => {
+    process.env.MAINTENANCE_MODE = 'true';
+    process.env.MAINTENANCE_MESSAGE = 'Back at 6 PM';
+    try {
+      const r = await api().get('/api/projects').set(as('admin')).expect(503);
+      expect(r.body.message).toBe('Back at 6 PM');
+      expect(r.body.maintenance).toBe(true);
+      await api().post('/api/auth/login').send({ email: 'admin@test.local', password: PASSWORD }).expect(503);
+      const h = await api().get('/api/health').expect(200);
+      expect(h.body.maintenance).toBe(true);
+    } finally {
+      delete process.env.MAINTENANCE_MODE;
+      delete process.env.MAINTENANCE_MESSAGE;
+    }
+    await api().get('/api/projects').set(as('admin')).expect(200);
+  });
+
   it('runs the daily checks from a cron job only with the cron key', async () => {
     await api().post('/api/notifications/cron').expect(403);
     await api().post('/api/notifications/cron').set('X-Cron-Key', 'wrong-key-here').expect(403);
