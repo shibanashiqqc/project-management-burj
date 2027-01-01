@@ -1,11 +1,11 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Injectable, Module, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { PaymentStatus, Prisma } from '@prisma/client';
+import { PaymentStatus, Prisma, ProjectStatus } from '@prisma/client';
 import { RequirePermissions } from '../common/permissions';
 import { PrismaService } from '../common/prisma.service';
 import { SettingsService } from '../settings/settings.module';
 import { CreateExpenseDto, CreateInvoiceDto, CreatePaymentDto, InvoiceQueryDto, UpdateExpenseDto, UpdateInvoiceDto } from './accounts.dto';
-import { computeInvoiceTotals, FinanceService, paymentStatusFor } from './finance.service';
+import { computeInvoiceTotals, FinanceService, paymentStatusFor, round2 } from './finance.service';
 
 const d = (v?: string) => (v ? new Date(v) : undefined);
 
@@ -77,8 +77,10 @@ export class AccountsService {
   }
 
   async deleteInvoice(id: string) {
-    const inv = await this.prisma.invoice.findUniqueOrThrow({ where: { id }, include: { _count: { select: { payments: true } } } });
+    const inv = await this.prisma.invoice.findUniqueOrThrow({ where: { id }, include: { _count: { select: { payments: true } }, project: { select: { status: true, _count: { select: { invoices: true } } } } } });
     if (inv._count.payments > 0) throw new ConflictException('Delete the payments on this invoice first');
+    const closed = inv.project.status === ProjectStatus.CLOSED || inv.project.status === ProjectStatus.ARCHIVED;
+    if (closed && inv.project._count.invoices === 1) throw new ConflictException('This is the only invoice of a closed project. The Main Admin must reopen the project first');
     await this.prisma.invoice.delete({ where: { id } });
     return { success: true };
   }
@@ -121,11 +123,31 @@ export class AccountsService {
     return { success: true };
   }
 
+  /** Completed projects with no invoice yet, or with part of the contract value still to invoice. */
+  private async projectsToInvoice() {
+    const projects = await this.prisma.project.findMany({
+      where: { status: ProjectStatus.COMPLETED },
+      orderBy: { completionDate: 'asc' },
+      select: {
+        id: true, code: true, name: true, lpoNumber: true, quotationNumber: true, completionDate: true, contractValue: true,
+        client: { select: { companyName: true, trn: true } },
+        invoices: { select: { subtotal: true } },
+      },
+    });
+    return projects
+      .map(({ invoices, ...p }) => {
+        const invoiced = round2(invoices.reduce((s, i) => s + Number(i.subtotal), 0));
+        const remaining = p.contractValue === null ? null : round2(Math.max(Number(p.contractValue) - invoiced, 0));
+        return { ...p, invoiceCount: invoices.length, invoiced, remaining };
+      })
+      .filter((p) => p.invoiceCount === 0 || (p.remaining ?? 0) > 0);
+  }
+
   /** Company-wide accounts overview. */
   async overview() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const [totals, outstanding, overdue, followUps] = await Promise.all([
+    const [totals, outstanding, overdue, followUps, toInvoice] = await Promise.all([
       this.prisma.invoice.aggregate({ _sum: { totalAmount: true, amountReceived: true }, _count: true }),
       this.prisma.invoice.findMany({
         where: { paymentStatus: { not: PaymentStatus.RECEIVED } },
@@ -138,6 +160,7 @@ export class AccountsService {
         orderBy: { followUpDate: 'asc' },
         select: { id: true, invoiceNumber: true, companyName: true, followUpDate: true, totalAmount: true, amountReceived: true },
       }),
+      this.projectsToInvoice(),
     ]);
     const invoiced = Number(totals._sum.totalAmount ?? 0);
     const received = Number(totals._sum.amountReceived ?? 0);
@@ -149,6 +172,7 @@ export class AccountsService {
       overdueCount: overdue,
       outstandingInvoices: outstanding.map((i) => ({ ...i, outstanding: Number(i.totalAmount) - Number(i.amountReceived) })),
       followUps,
+      toInvoice,
     };
   }
 

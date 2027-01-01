@@ -22,6 +22,7 @@ class FinanceTab extends ConsumerWidget {
     ref.invalidate(expensesProvider(project.id));
     ref.invalidate(invoicesProvider);
     ref.invalidate(accountsOverviewProvider);
+    ref.invalidate(projectProvider(project.id));
   }
 
   @override

@@ -209,6 +209,7 @@ class Project {
   int get progress => (json['progress'] as int?) ?? 0;
   int get openSnags => (json['openSnags'] as int?) ?? 0;
   bool get hasCompletionCertificate => json['hasCompletionCertificate'] == true;
+  int get invoiceCount => (json['_count']?['invoices'] as int?) ?? 0;
   List<String> get closeBlockers => ((json['closeBlockers'] as List?) ?? []).cast<String>();
   List<AppUser> get members =>
       ((json['members'] as List?) ?? []).map((m) => AppUser.fromJson(m['user'] as Map<String, dynamic>)).toList();

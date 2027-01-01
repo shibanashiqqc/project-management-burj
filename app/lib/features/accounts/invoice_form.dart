@@ -9,14 +9,16 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/form_fields.dart';
 
 /// Create or edit an invoice (section F). Returns the saved invoice id.
-Future<String?> showInvoiceForm(BuildContext context, WidgetRef ref, {String? projectId, Invoice? invoice}) {
-  return showDialog<String>(context: context, builder: (_) => _InvoiceDialog(projectId: projectId ?? invoice?.projectId, invoice: invoice));
+Future<String?> showInvoiceForm(BuildContext context, WidgetRef ref, {String? projectId, Invoice? invoice, double? suggestedSubtotal}) {
+  return showDialog<String>(context: context, builder: (_) => _InvoiceDialog(projectId: projectId ?? invoice?.projectId, invoice: invoice, suggestedSubtotal: suggestedSubtotal));
 }
 
 class _InvoiceDialog extends ConsumerStatefulWidget {
-  const _InvoiceDialog({this.projectId, this.invoice});
+  const _InvoiceDialog({this.projectId, this.invoice, this.suggestedSubtotal});
   final String? projectId;
   final Invoice? invoice;
+  /// Filled in as the amount of a new invoice; can be changed before saving.
+  final double? suggestedSubtotal;
   @override
   ConsumerState<_InvoiceDialog> createState() => _InvoiceDialogState();
 }
@@ -28,7 +30,7 @@ class _InvoiceDialogState extends ConsumerState<_InvoiceDialog> {
   late final _number = TextEditingController(text: i?.invoiceNumber);
   late final _company = TextEditingController(text: i?.companyName);
   late final _lpo = TextEditingController(text: i?.lpoNumber);
-  late final _subtotal = TextEditingController(text: i?.subtotal.toStringAsFixed(2));
+  late final _subtotal = TextEditingController(text: (i?.subtotal ?? widget.suggestedSubtotal)?.toStringAsFixed(2));
   late final _vat = TextEditingController(text: i?.vatRate.toStringAsFixed(2));
   late final _other = TextEditingController(text: i?.sentOtherRemarks);
   late final _remarks = TextEditingController(text: i?.remarks);
@@ -137,6 +139,7 @@ class _InvoiceDialogState extends ConsumerState<_InvoiceDialog> {
       ref.invalidate(invoicesProvider);
       ref.invalidate(accountsOverviewProvider);
       ref.invalidate(dashboardProvider);
+      ref.invalidate(projectProvider); // closing depends on the invoice
       if (id != null) ref.invalidate(invoiceProvider(id!));
       Navigator.pop(context, id);
     }

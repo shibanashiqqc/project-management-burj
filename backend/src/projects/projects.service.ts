@@ -7,7 +7,7 @@ import { PrismaService } from '../common/prisma.service';
 import { ProjectAccessService } from '../common/project-access.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { assertTransition, closeBlockers, nextProjectCode } from './project-workflow';
-import { CreateProjectDto, ProjectQueryDto, ReviewProjectDto, StatusChangeDto, UpdateProjectDto } from './projects.dto';
+import { CreateProjectDto, ProjectQueryDto, ReopenProjectDto, ReviewProjectDto, StatusChangeDto, UpdateProjectDto } from './projects.dto';
 
 const toDate = (v?: string | null) => (v ? new Date(v) : v === null ? null : undefined);
 const COMMERCIAL_FIELDS = ['contractValue', 'advanceAmount', 'advancePaymentMode', 'retentionAmount'];
@@ -103,7 +103,7 @@ export class ProjectsService {
       taskSummary,
       openSnags,
       hasCompletionCertificate: hasCert,
-      closeBlockers: closeBlockers({ status: project.status, openSnags, hasCompletionCertificate: hasCert, completionVerified: project.completionVerified }),
+      closeBlockers: closeBlockers({ status: project.status, openSnags, hasCompletionCertificate: hasCert, completionVerified: project.completionVerified, invoiceCount: project._count.invoices }),
     };
     return forRole(user, result);
   }
@@ -200,7 +200,22 @@ export class ProjectsService {
     if (dto.status === ProjectStatus.ONGOING && project.status === ProjectStatus.PLANNED) data.workStartDate = date;
     if (dto.status === ProjectStatus.COMPLETED) data.completionDate = date;
     if (dto.remarks) data.executionRemarks = dto.remarks;
-    return forRole(user, await this.prisma.project.update({ where: { id }, data }));
+    const updated = await this.prisma.project.update({ where: { id }, data });
+    if (dto.status === ProjectStatus.COMPLETED) await this.notifyReadyToInvoice(updated);
+    return forRole(user, updated);
+  }
+
+  /** Tells everyone who manages accounts that a completed project is waiting for its invoice. */
+  private async notifyReadyToInvoice(project: { id: string; code: string; name: string }) {
+    if ((await this.prisma.invoice.count({ where: { projectId: project.id } })) > 0) return;
+    const accounts = await this.notifications.usersWithRoles(await this.permissions.rolesWith('MANAGE_FINANCE'));
+    await this.notifications.notifyUsers(accounts, {
+      type: NotificationType.INVOICE_SUBMISSION_PENDING,
+      title: 'Ready to invoice',
+      body: `${project.code} ${project.name} is completed. Raise the invoice so the project can be closed.`,
+      projectId: project.id,
+      dedupeKey: `ready-to-invoice:${project.id}:${new Date().toISOString().slice(0, 10)}`,
+    });
   }
 
   async close(user: AuthUser, id: string, closingRemarks?: string) {
@@ -211,6 +226,26 @@ export class ProjectsService {
     return this.prisma.project.update({
       where: { id },
       data: { status: ProjectStatus.CLOSED, closedAt: new Date(), approvedById: user.id, closingRemarks },
+    });
+  }
+
+  async reopen(user: AuthUser, id: string, dto: ReopenProjectDto) {
+    const project = await this.access.assertAccess(user, id);
+    if (project.status !== ProjectStatus.CLOSED && project.status !== ProjectStatus.ARCHIVED) {
+      throw new BadRequestException('Only closed or archived projects can be reopened');
+    }
+    const status = dto.status ?? ProjectStatus.COMPLETED;
+    return this.prisma.project.update({
+      where: { id },
+      data: {
+        status,
+        closedAt: null,
+        archivedAt: null,
+        approvedById: null,
+        // More site work means the completion has to be checked again.
+        ...(status === ProjectStatus.ONGOING ? { completionVerified: false, completionDate: null } : {}),
+        ...(dto.remarks ? { executionRemarks: dto.remarks } : {}),
+      },
     });
   }
 

@@ -21,18 +21,23 @@ export function assertTransition(from: ProjectStatus, to: ProjectStatus) {
   }
 }
 
+/** Statuses a closed or archived project can be reopened to (Main Admin only, see ProjectsService.reopen). */
+export const REOPEN_TARGETS: ProjectStatus[] = [ProjectStatus.COMPLETED, ProjectStatus.ONGOING];
+
 /** Requirements that must be met before a completed project can be closed. */
 export function closeBlockers(input: {
   status: ProjectStatus;
   openSnags: number;
   hasCompletionCertificate: boolean;
   completionVerified: boolean;
+  invoiceCount: number;
 }): string[] {
   const blockers: string[] = [];
   if (input.status !== ProjectStatus.COMPLETED) blockers.push('Project must be marked completed first');
   if (input.openSnags > 0) blockers.push(`${input.openSnags} snag item(s) are still open`);
   if (!input.hasCompletionCertificate) blockers.push('Signed completion certificate is not uploaded');
   if (!input.completionVerified) blockers.push('Completion has not been verified');
+  if (input.invoiceCount === 0) blockers.push('Project has not been invoiced yet');
   return blockers;
 }
 

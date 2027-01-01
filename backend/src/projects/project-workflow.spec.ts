@@ -18,8 +18,9 @@ describe('project workflow', () => {
   });
 
   it('lists every reason a project cannot be closed', () => {
-    expect(closeBlockers({ status: ProjectStatus.ONGOING, openSnags: 2, hasCompletionCertificate: false, completionVerified: false })).toHaveLength(4);
-    expect(closeBlockers({ status: ProjectStatus.COMPLETED, openSnags: 0, hasCompletionCertificate: true, completionVerified: true })).toEqual([]);
+    expect(closeBlockers({ status: ProjectStatus.ONGOING, openSnags: 2, hasCompletionCertificate: false, completionVerified: false, invoiceCount: 0 })).toHaveLength(5);
+    expect(closeBlockers({ status: ProjectStatus.COMPLETED, openSnags: 0, hasCompletionCertificate: true, completionVerified: true, invoiceCount: 1 })).toEqual([]);
+    expect(closeBlockers({ status: ProjectStatus.COMPLETED, openSnags: 0, hasCompletionCertificate: true, completionVerified: true, invoiceCount: 0 })).toEqual(['Project has not been invoiced yet']);
   });
 
   it('generates sequential project codes per year', () => {

@@ -178,6 +178,47 @@ class _LifecycleCard extends ConsumerWidget {
     }, success: 'Project updated');
   }
 
+  /// Main Admin only: brings a closed or archived project back for corrections.
+  Future<void> _reopen(BuildContext context, WidgetRef ref) async {
+    var to = ProjectStatus.completed;
+    final remarks = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AppDialog(
+          title: const Text('Reopen project'),
+          content: SizedBox(
+            width: 440,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              DropdownField<ProjectStatus>(
+                label: 'Reopen to',
+                required: true,
+                value: to,
+                items: const [ProjectStatus.completed, ProjectStatus.ongoing],
+                itemLabel: (s) => s == ProjectStatus.completed ? 'Completed: correct details or invoices' : 'Ongoing: more site work is needed',
+                onChanged: (v) => set(() => to = v ?? to),
+              ),
+              const SizedBox(height: 12),
+              LabeledField(label: 'Reason', controller: remarks, maxLines: 3),
+              const SizedBox(height: 12),
+              Text('You can close it again from Close & review when the changes are done.', style: Theme.of(c).textTheme.bodySmall),
+            ]),
+          ),
+          actions: [
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Reopen')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    await runAction(context, () async {
+      await ref.read(apiProvider).post('/projects/${p.id}/reopen', {'status': to.api, 'remarks': ?nullIfEmpty(remarks.text)});
+      refreshProject(ref, p.id);
+      ref.invalidate(accountsOverviewProvider);
+    }, success: 'Project reopened');
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
@@ -197,6 +238,8 @@ class _LifecycleCard extends ConsumerWidget {
       if (canSite && (p.status == ProjectStatus.planned || p.status == ProjectStatus.ongoing)) OutlinedButton(onPressed: () => _status(context, ref, ProjectStatus.onHold, 'Put on hold'), child: const Text('Put on hold')),
       if (canSite && p.status == ProjectStatus.onHold) FilledButton(onPressed: () => _status(context, ref, ProjectStatus.ongoing, 'Resume work'), child: const Text('Resume work')),
       if (canSite && p.status == ProjectStatus.completed) OutlinedButton(onPressed: () => _status(context, ref, ProjectStatus.ongoing, 'Reopen work'), child: const Text('Reopen work')),
+      if (user.role == Role.admin && (p.status == ProjectStatus.closed || p.status == ProjectStatus.archived))
+        OutlinedButton.icon(onPressed: () => _reopen(context, ref), icon: const Icon(LucideIcons.lockOpen, size: 18), label: const Text('Reopen project')),
     ];
 
     return SectionCard(

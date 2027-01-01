@@ -145,12 +145,22 @@ describe('Project management API (e2e)', () => {
     it('completes the work and blocks closing until requirements are met', async () => {
       await api().post(`/api/projects/${ids.project}/status`).set(as('sup')).send({ status: 'COMPLETED' }).expect(200);
       const blocked = await api().post(`/api/projects/${ids.project}/close`).set(as('pm')).send({}).expect(400);
-      expect(blocked.body.blockers.length).toBe(3);
+      expect(blocked.body.blockers.length).toBe(4);
       await api().patch(`/api/snags/${ids.snag}`).set(as('sup')).send({ status: 'RESOLVED' }).expect(200);
       const pdf = Buffer.from('%PDF-1.4 test');
       await api().post(`/api/projects/${ids.project}/attachments`).set(as('sup')).field('category', 'COMPLETION_CERTIFICATE').attach('file', pdf, { filename: 'cert.pdf', contentType: 'application/pdf' }).expect(201);
       await api().patch(`/api/projects/${ids.project}`).set(as('sup')).send({ completionVerified: true }).expect(403);
       await api().patch(`/api/projects/${ids.project}`).set(as('pm')).send({ completionVerified: true }).expect(200);
+    });
+
+    it('sends the completed project to Accounts and keeps it open until it is invoiced', async () => {
+      const blocked = await api().post(`/api/projects/${ids.project}/close`).set(as('admin')).send({}).expect(400);
+      expect(blocked.body.blockers).toEqual(['Project has not been invoiced yet']);
+      const o = await api().get('/api/accounts/overview').set(as('acc')).expect(200);
+      expect(o.body.toInvoice).toHaveLength(1);
+      expect(o.body.toInvoice[0]).toMatchObject({ id: ids.project, lpoNumber: 'LPO-77', invoiceCount: 0, invoiced: 0, contractValue: 50000, remaining: 50000, client: { companyName: 'Acme LLC' } });
+      const notes = await api().get('/api/notifications').set(as('acc')).expect(200);
+      expect(notes.body.map((n: any) => n.title)).toContain('Ready to invoice');
     });
 
     it('Accounts raises an invoice with VAT from settings and records payments', async () => {
@@ -165,7 +175,7 @@ describe('Project management API (e2e)', () => {
       expect(inv.body.companyName).toBe('Acme LLC');
       expect(inv.body.lpoNumber).toBe('LPO-77');
       await api().post('/api/invoices').set(as('acc')).send({ projectId: ids.project, invoiceNumber: 'INV-1', invoiceDate: '2026-12-05', subtotal: 1 }).expect(409);
-      const paid = await api().post(`/api/invoices/${ids.invoice}/payments`).set(as('acc')).send({ amount: 4000, paymentDate: '2026-12-05', mode: 'Cheque' }).expect(201);
+      const paid = await api().post(`/api/invoices/${ids.invoice}/payments`).set(as('acc')).send({ amount: 4000, paymentDate: new Date().toISOString().slice(0, 10), mode: 'Cheque' }).expect(201);
       expect(paid.body.paymentStatus).toBe('PARTIAL');
       await api().post(`/api/invoices/${ids.invoice}/payments`).set(as('acc')).send({ amount: 999999, paymentDate: '2026-12-05' }).expect(400);
       await api().post(`/api/projects/${ids.project}/expenses`).set(as('acc')).send({ category: 'LABOUR', amount: 2000, expenseDate: '2026-12-03' }).expect(201);
@@ -183,6 +193,7 @@ describe('Project management API (e2e)', () => {
       const o = await api().get('/api/accounts/overview').set(as('acc')).expect(200);
       expect(o.body.totalOutstanding).toBe(6500);
       expect(o.body.overdueCount).toBe(1);
+      expect(o.body.toInvoice[0]).toMatchObject({ id: ids.project, invoiceCount: 1, invoiced: 10000, remaining: 40000 });
     });
 
     it('sends automatic notifications without duplicates', async () => {
@@ -220,6 +231,31 @@ describe('Project management API (e2e)', () => {
       await api().post(`/api/projects/${ids.project}/archive`).set(as('pm')).expect(200);
       expect((await api().get('/api/projects').set(as('pm')).expect(200)).body.map((p: any) => p.id)).not.toContain(ids.project);
       expect((await api().get('/api/projects?status=ARCHIVED').set(as('pm')).expect(200)).body).toHaveLength(1);
+    });
+
+    it('only the Main Admin reopens a closed or archived project', async () => {
+      await api().post(`/api/projects/${ids.project}/reopen`).set(as('pm')).send({}).expect(403);
+      await api().post(`/api/projects/${ids.project}/reopen`).set(as('admin')).send({ status: 'PLANNED' }).expect(400);
+      const re = await api().post(`/api/projects/${ids.project}/reopen`).set(as('admin')).send({ remarks: 'Wrong LPO' }).expect(200);
+      expect(re.body).toMatchObject({ status: 'COMPLETED', closedAt: null, archivedAt: null, approvedById: null, completionVerified: true });
+      await api().post(`/api/projects/${ids.project}/reopen`).set(as('admin')).send({}).expect(400);
+      await api().patch(`/api/projects/${ids.project}`).set(as('admin')).send({ remarks: 'Corrected after reopening' }).expect(200);
+      await api().post(`/api/projects/${ids.project}/close`).set(as('pm')).send({}).expect(200);
+
+      const more = await api().post(`/api/projects/${ids.project}/reopen`).set(as('admin')).send({ status: 'ONGOING' }).expect(200);
+      expect(more.body).toMatchObject({ status: 'ONGOING', completionVerified: false, completionDate: null });
+      await api().post(`/api/projects/${ids.project}/status`).set(as('sup')).send({ status: 'COMPLETED' }).expect(200);
+      await api().patch(`/api/projects/${ids.project}`).set(as('pm')).send({ completionVerified: true }).expect(200);
+      await api().post(`/api/projects/${ids.project}/close`).set(as('pm')).send({}).expect(200);
+    });
+
+    it('keeps the only invoice of a closed project', async () => {
+      const p = await prisma.project.create({ data: { code: 'PRJ-TEST-1', name: 'Closed job', clientId: ids.client, status: 'CLOSED' } });
+      const inv = await api().post('/api/invoices').set(as('acc')).send({ projectId: p.id, invoiceNumber: 'INV-ONLY', invoiceDate: '2026-12-05', subtotal: 100 }).expect(201);
+      await api().delete(`/api/invoices/${inv.body.id}`).set(as('acc')).expect(409);
+      await api().post(`/api/projects/${p.id}/reopen`).set(as('admin')).send({}).expect(200);
+      await api().delete(`/api/invoices/${inv.body.id}`).set(as('acc')).expect(200);
+      await prisma.project.delete({ where: { id: p.id } });
     });
 
     it('dashboard reflects role', async () => {
