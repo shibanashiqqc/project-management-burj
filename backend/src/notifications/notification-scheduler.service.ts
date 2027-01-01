@@ -4,6 +4,7 @@ import { AttachmentCategory, NotificationType, PaymentStatus, ProjectStatus, Rol
 import { PermissionsService } from '../common/permissions';
 import { PrismaService } from '../common/prisma.service';
 import { SettingsService } from '../settings/settings.module';
+import { DOCUMENT_LABEL, documentValidity, localToday } from '../documents/validity';
 import { NotificationsService } from './notifications.service';
 
 const DAY = 86_400_000;
@@ -146,6 +147,36 @@ export class NotificationSchedulerService {
         title: 'Retention payment date', body: `Retention for ${p.code} ${p.name} is due on ${isoDay(p.retentionDueDate!)}.`,
         dedupeKey: `retention:${p.id}:${isoDay(p.retentionDueDate!)}`,
       });
+    }
+
+    // Vehicle papers and staff IDs: reminders when the warning period starts, 7 days and 1 day before,
+    // then weekly once expired. A renewed expiry date starts the cycle again.
+    const docToday = localToday(now);
+    const docUsers = await this.notifications.usersWithRoles(await this.permissions.rolesWith('MANAGE_DOCUMENTS'));
+    for (const d of await this.prisma.validityDocument.findMany({
+      where: {
+        expiryDate: { lte: new Date(docToday.getTime() + s.documentWarningDays * DAY) },
+        OR: [{ userId: null }, { user: { active: true } }],
+      },
+      include: { vehicle: true, user: { select: { name: true } } },
+    })) {
+      const { status, daysLeft } = documentValidity(d.expiryDate, docToday, s.documentWarningDays);
+      const what = `${d.title || DOCUMENT_LABEL[d.type]} of ${d.vehicle ? `${d.vehicle.name} (${d.vehicle.plateNumber})` : d.user?.name}`;
+      const day = isoDay(d.expiryDate);
+      if (status === 'EXPIRED') {
+        await send(docUsers, {
+          type: NotificationType.DOCUMENT_EXPIRED,
+          title: 'Document expired', body: `${what} expired on ${day}.`,
+          dedupeKey: `doc-expired:${d.id}:${day}:${weekKey(docToday)}`,
+        });
+      } else {
+        const stage = daysLeft <= 1 ? '1d' : daysLeft <= 7 ? '7d' : 'soon';
+        await send(docUsers, {
+          type: NotificationType.DOCUMENT_EXPIRING,
+          title: 'Document expiring soon', body: `${what} expires ${daysLeft === 0 ? 'today' : daysLeft === 1 ? 'tomorrow' : `in ${daysLeft} days`} (${day}).`,
+          dedupeKey: `doc-expiring:${d.id}:${day}:${stage}`,
+        });
+      }
     }
 
     // Archive closed projects automatically

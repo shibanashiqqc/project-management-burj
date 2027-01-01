@@ -12,13 +12,14 @@ class Perm {
   static const recordSite = 'RECORD_SITE';
   static const viewFinance = 'VIEW_FINANCE';
   static const manageFinance = 'MANAGE_FINANCE';
+  static const manageDocuments = 'MANAGE_DOCUMENTS';
 }
 
 /// What each role may do. Starts with the server defaults; the signed-in user's
 /// own role is replaced with what the server sends on sign-in.
 class RolePermissions {
   static const defaults = <String, Set<String>>{
-    'MANAGER': {Perm.viewAllProjects, Perm.manageProjects, Perm.manageClients, Perm.recordSite, Perm.viewFinance},
+    'MANAGER': {Perm.viewAllProjects, Perm.manageProjects, Perm.manageClients, Perm.recordSite, Perm.viewFinance, Perm.manageDocuments},
     'SUPERVISOR': {Perm.recordSite},
     'ENGINEER': {Perm.recordSite},
     'ACCOUNTS': {Perm.viewAllProjects, Perm.viewFinance, Perm.manageFinance},
@@ -56,6 +57,8 @@ enum Role {
   bool get canManageClients => RolePermissions.has(this, Perm.manageClients);
   /// Records daily reports, purchases, snags and site photos on projects they are on.
   bool get canRecordSite => RolePermissions.has(this, Perm.recordSite);
+  /// Vehicle papers and staff IDs with their expiry dates.
+  bool get canManageDocuments => RolePermissions.has(this, Perm.manageDocuments);
   bool get canLogin => this != employee;
 }
 
@@ -438,6 +441,89 @@ class Notice {
   /// Only sent to the Main Admin.
   int? get readCount => json['readCount'] as int?;
   String get audienceLabel => audience.isEmpty ? 'Everyone' : audience.map((r) => r.label).join(', ');
+}
+
+/// Papers with an expiry date (server: src/documents/validity.ts).
+enum ValidityDocType {
+  vehicleRegistration('VEHICLE_REGISTRATION', 'Registration (Mulkiya)'),
+  vehicleInsurance('VEHICLE_INSURANCE', 'Insurance'),
+  vehicleInspection('VEHICLE_INSPECTION', 'Inspection certificate'),
+  vehiclePermit('VEHICLE_PERMIT', 'Permit / gate pass'),
+  emiratesId('EMIRATES_ID', 'Emirates ID'),
+  passport('PASSPORT', 'Passport'),
+  residenceVisa('RESIDENCE_VISA', 'Residence visa'),
+  labourCard('LABOUR_CARD', 'Labour card'),
+  drivingLicence('DRIVING_LICENCE', 'Driving licence'),
+  medicalInsurance('MEDICAL_INSURANCE', 'Medical insurance'),
+  safetyCertificate('SAFETY_CERTIFICATE', 'Safety certificate'),
+  other('OTHER', 'Other document');
+
+  const ValidityDocType(this.api, this.label);
+  final String api;
+  final String label;
+  static ValidityDocType parse(String v) => values.firstWhere((t) => t.api == v, orElse: () => other);
+
+  static const forVehicles = [vehicleRegistration, vehicleInsurance, vehicleInspection, vehiclePermit, other];
+  static const forStaff = [emiratesId, passport, residenceVisa, labourCard, drivingLicence, medicalInsurance, safetyCertificate, other];
+}
+
+enum ValidityStatus {
+  expired('EXPIRED', 'Expired'),
+  expiring('EXPIRING', 'Expiring soon'),
+  valid('VALID', 'Valid');
+
+  const ValidityStatus(this.api, this.label);
+  final String api;
+  final String label;
+  static ValidityStatus parse(String v) => values.firstWhere((s) => s.api == v, orElse: () => valid);
+}
+
+class ValidityDocument {
+  ValidityDocument(this.json);
+  final Map<String, dynamic> json;
+  String get id => json['id'];
+  ValidityDocType get type => ValidityDocType.parse(json['type']);
+  String? get title => _s(json['title']);
+  String get label => title ?? type.label;
+  String? get number => _s(json['number']);
+  // Calendar dates: kept as sent, never shifted to the local time zone.
+  DateTime? get issueDate => json['issueDate'] == null ? null : DateTime.parse(json['issueDate']);
+  DateTime get expiryDate => DateTime.parse(json['expiryDate']);
+  String? get remarks => _s(json['remarks']);
+  String? get fileName => _s(json['fileName']);
+  ValidityStatus get status => ValidityStatus.parse(json['status']);
+  int get daysLeft => json['daysLeft'] as int;
+  bool get isVehicle => json['vehicleId'] != null;
+  String? get vehicleId => _s(json['vehicleId']);
+  String? get userId => _s(json['userId']);
+  Map<String, dynamic> get _owner => (json[isVehicle ? 'vehicle' : 'user'] as Map<String, dynamic>?) ?? const {};
+  String get ownerName => _s(_owner['name']) ?? '';
+
+  /// Plate number of the vehicle, or what the person does.
+  String get ownerDetail {
+    if (isVehicle) return _s(_owner['plateNumber']) ?? '';
+    return _s(_owner['designation']) ?? Role.parse(_s(_owner['role']) ?? 'EMPLOYEE').label;
+  }
+
+  String get daysLabel => switch (daysLeft) {
+        0 => 'Expires today',
+        1 => 'Expires tomorrow',
+        > 1 => '$daysLeft days left',
+        -1 => 'Expired yesterday',
+        _ => 'Expired ${-daysLeft} days ago',
+      };
+}
+
+class Vehicle {
+  Vehicle(this.json);
+  final Map<String, dynamic> json;
+  String get id => json['id'];
+  String get name => json['name'];
+  String get plateNumber => json['plateNumber'];
+  String? get projectId => _s(json['projectId']);
+  String? get projectName => json['project']?['name'] as String?;
+  String? get remarks => _s(json['remarks']);
+  String get label => '$name ($plateNumber)';
 }
 
 class Settings {

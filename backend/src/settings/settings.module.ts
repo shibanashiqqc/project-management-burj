@@ -18,6 +18,7 @@ export class UpdateSettingsDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(90) paymentDueDays?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(180) retentionWarningDays?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(365) autoArchiveAfterDays?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(180) documentWarningDays?: number;
 }
 
 @Injectable()

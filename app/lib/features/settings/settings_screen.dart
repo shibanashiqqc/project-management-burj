@@ -63,7 +63,7 @@ class _CompanySettings extends ConsumerStatefulWidget {
 
 class _CompanySettingsState extends ConsumerState<_CompanySettings> {
   final _form = GlobalKey<FormState>();
-  final c = {for (final k in ['companyName', 'companyAddress', 'companyTrn', 'currency', 'vatRate', 'startingSoonDays', 'deadlineWarningDays', 'invoicePendingDays', 'paymentDueDays', 'retentionWarningDays', 'autoArchiveAfterDays']) k: TextEditingController()};
+  final c = {for (final k in ['companyName', 'companyAddress', 'companyTrn', 'currency', 'vatRate', 'startingSoonDays', 'deadlineWarningDays', 'invoicePendingDays', 'paymentDueDays', 'retentionWarningDays', 'documentWarningDays', 'autoArchiveAfterDays']) k: TextEditingController()};
   bool _loaded = false;
 
   @override
@@ -74,7 +74,7 @@ class _CompanySettingsState extends ConsumerState<_CompanySettings> {
     super.dispose();
   }
 
-  static const _numeric = {'vatRate', 'startingSoonDays', 'deadlineWarningDays', 'invoicePendingDays', 'paymentDueDays', 'retentionWarningDays', 'autoArchiveAfterDays'};
+  static const _numeric = {'vatRate', 'startingSoonDays', 'deadlineWarningDays', 'invoicePendingDays', 'paymentDueDays', 'retentionWarningDays', 'documentWarningDays', 'autoArchiveAfterDays'};
 
   @override
   Widget build(BuildContext context) {
@@ -114,6 +114,7 @@ class _CompanySettingsState extends ConsumerState<_CompanySettings> {
                 LabeledField(label: 'Invoice pending after completion', controller: c['invoicePendingDays']!, keyboardType: TextInputType.number, validator: numV),
                 LabeledField(label: 'Payment due reminder', controller: c['paymentDueDays']!, keyboardType: TextInputType.number, validator: numV),
                 LabeledField(label: 'Retention reminder', controller: c['retentionWarningDays']!, keyboardType: TextInputType.number, validator: numV),
+                LabeledField(label: 'Vehicle / staff document expiry', controller: c['documentWarningDays']!, keyboardType: TextInputType.number, validator: numV),
                 LabeledField(label: 'Archive closed projects after', controller: c['autoArchiveAfterDays']!, keyboardType: TextInputType.number, validator: numV),
               ]),
               const SizedBox(height: 16),

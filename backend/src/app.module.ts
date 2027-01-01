@@ -14,6 +14,7 @@ import { PermissionsGuard, PermissionsModule } from './common/permissions';
 import { PermissionsAdminModule } from './permissions/permissions.module';
 import { ProjectAccessService } from './common/project-access.service';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { DocumentsModule } from './documents/documents.module';
 import { ExecutionModule } from './execution/execution.module';
 import { NoticesModule } from './notices/notices.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -46,6 +47,7 @@ class AccessModule {}
     AccountsModule,
     NotificationsModule,
     NoticesModule,
+    DocumentsModule,
     DashboardModule,
   ],
   providers: [

@@ -59,17 +59,8 @@ Future<PendingFile> pendingFromPath(String path) async {
 
 enum _Source { camera, gallery, files }
 
-/// Lets the user pick a file (or take a photo on phones) and uploads it to the project.
-/// Returns true when at least one file was uploaded.
-Future<bool> pickAndUpload(
-  BuildContext context,
-  WidgetRef ref, {
-  required String projectId,
-  required AttachmentCategory category,
-  String? dailyReportId,
-  String? purchaseId,
-  String? invoiceId,
-}) async {
+/// Lets the user pick files, or take a photo on phones. Empty when cancelled.
+Future<List<PendingFile>> pickFiles(BuildContext context) async {
   final isPhone = Platform.isAndroid || Platform.isIOS;
   _Source? source = _Source.files;
   if (isPhone) {
@@ -88,7 +79,7 @@ Future<bool> pickAndUpload(
       ),
     );
   }
-  if (source == null) return false;
+  if (source == null) return const [];
 
   final files = <PendingFile>[];
   if (source == _Source.camera) {
@@ -105,6 +96,21 @@ Future<bool> pickAndUpload(
       files.add(PendingFile(name: f.name, size: bytes.length, read: () async => bytes));
     }
   }
+  return files;
+}
+
+/// Lets the user pick a file (or take a photo on phones) and uploads it to the project.
+/// Returns true when at least one file was uploaded.
+Future<bool> pickAndUpload(
+  BuildContext context,
+  WidgetRef ref, {
+  required String projectId,
+  required AttachmentCategory category,
+  String? dailyReportId,
+  String? purchaseId,
+  String? invoiceId,
+}) async {
+  final files = await pickFiles(context);
   if (!context.mounted) return false;
   return uploadFiles(context, ref, files, projectId: projectId, category: category, dailyReportId: dailyReportId, purchaseId: purchaseId, invoiceId: invoiceId);
 }
@@ -179,14 +185,17 @@ Future<bool> uploadFiles(
 }
 
 /// Downloads an attachment to a temporary folder and opens it with the system viewer.
-Future<void> openAttachment(BuildContext context, WidgetRef ref, Attachment a) async {
+Future<void> openAttachment(BuildContext context, WidgetRef ref, Attachment a) =>
+    openRemoteFile(context, ref, path: '/attachments/${a.id}/download', id: a.id, fileName: a.fileName);
+
+Future<void> openRemoteFile(BuildContext context, WidgetRef ref, {required String path, required String id, required String fileName}) async {
   await runAction(context, () async {
-    final bytes = await ref.read(apiProvider).download('/attachments/${a.id}/download');
+    final bytes = await ref.read(apiProvider).download(path);
     final dir = await getTemporaryDirectory();
-    final safe = a.fileName.replaceAll(RegExp(r'[^\w.\- ]'), '_');
-    final file = File('${dir.path}${Platform.pathSeparator}${a.id.substring(0, 8)}_$safe');
+    final safe = fileName.replaceAll(RegExp(r'[^\w.\- ]'), '_');
+    final file = File('${dir.path}${Platform.pathSeparator}${id.substring(0, 8)}_$safe');
     await file.writeAsBytes(bytes, flush: true);
     final r = await OpenFilex.open(file.path);
-    if (r.type != ResultType.done) throw Exception('No app found to open ${a.fileName}');
+    if (r.type != ResultType.done) throw Exception('No app found to open $fileName');
   });
 }

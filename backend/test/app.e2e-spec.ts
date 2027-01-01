@@ -165,7 +165,7 @@ describe('Project management API (e2e)', () => {
       expect(inv.body.companyName).toBe('Acme LLC');
       expect(inv.body.lpoNumber).toBe('LPO-77');
       await api().post('/api/invoices').set(as('acc')).send({ projectId: ids.project, invoiceNumber: 'INV-1', invoiceDate: '2026-12-05', subtotal: 1 }).expect(409);
-      const paid = await api().post(`/api/invoices/${ids.invoice}/payments`).set(as('acc')).send({ amount: 4000, paymentDate: '2026-12-05', mode: 'Cheque' }).expect(201);
+      const paid = await api().post(`/api/invoices/${ids.invoice}/payments`).set(as('acc')).send({ amount: 4000, paymentDate: new Date().toISOString().slice(0, 10), mode: 'Cheque' }).expect(201);
       expect(paid.body.paymentStatus).toBe('PARTIAL');
       await api().post(`/api/invoices/${ids.invoice}/payments`).set(as('acc')).send({ amount: 999999, paymentDate: '2026-12-05' }).expect(400);
       await api().post(`/api/projects/${ids.project}/expenses`).set(as('acc')).send({ category: 'LABOUR', amount: 2000, expenseDate: '2026-12-03' }).expect(201);
@@ -342,7 +342,7 @@ describe('Project management API (e2e)', () => {
       await api().put('/api/permissions/ENGINEER').set(as('pm')).send({ permissions: [] }).expect(403);
       const m = await api().get('/api/permissions').set(as('admin')).expect(200);
       expect(m.body.roles.map((r: { role: string }) => r.role)).toEqual(['MANAGER', 'SUPERVISOR', 'ENGINEER', 'ACCOUNTS']);
-      expect(m.body.permissions).toHaveLength(6);
+      expect(m.body.permissions).toHaveLength(7);
       await api().put('/api/permissions/ADMIN').set(as('admin')).send({ permissions: [] }).expect(400);
       await api().put('/api/permissions/ENGINEER').set(as('admin')).send({ permissions: ['HACK'] }).expect(400);
     });
@@ -367,6 +367,99 @@ describe('Project management API (e2e)', () => {
       expect(res.body.roles.find((r: { role: string }) => r.role === 'ENGINEER').permissions).toEqual(['RECORD_SITE']);
       expect(res.body.roles.find((r: { role: string }) => r.role === 'MANAGER').permissions).toContain('MANAGE_CLIENTS');
       await api().get('/api/accounts/overview').set(as('eng')).expect(403);
+    });
+  });
+
+  describe('vehicle and staff documents', () => {
+    const day = (n: number) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
+
+    it('is limited to people with the privilege', async () => {
+      for (const who of ['sup', 'acc', 'eng']) {
+        await api().get('/api/documents').set(as(who)).expect(403);
+        await api().get('/api/documents/staff').set(as(who)).expect(403);
+        await api().get('/api/vehicles').set(as(who)).expect(403);
+      }
+      await api().put('/api/permissions/ACCOUNTS').set(as('admin')).send({ permissions: ['MANAGE_FINANCE', 'MANAGE_DOCUMENTS'] }).expect(200);
+      await api().get('/api/documents').set(as('acc')).expect(200);
+      await api().post('/api/permissions/reset').set(as('admin')).expect(200);
+      await api().get('/api/documents').set(as('acc')).expect(403);
+    });
+
+    it('registers vehicles with a unique plate', async () => {
+      const v = await api().post('/api/vehicles').set(as('pm')).send({ name: 'Toyota Hilux', plateNumber: ' dubai  a 12345 ', projectId: ids.project }).expect(201);
+      ids.vehicle = v.body.id;
+      expect(v.body.plateNumber).toBe('DUBAI A 12345');
+      expect(v.body.project.id).toBe(ids.project);
+      await api().post('/api/vehicles').set(as('pm')).send({ name: 'Copy', plateNumber: 'Dubai A 12345' }).expect(409);
+      const cleared = await api().patch(`/api/vehicles/${ids.vehicle}`).set(as('pm')).send({ projectId: null }).expect(200);
+      expect(cleared.body.project).toBeNull();
+    });
+
+    it('validates the owner, type and dates', async () => {
+      const post = (b: object) => api().post('/api/documents').set(as('pm')).send(b);
+      await post({ type: 'PASSPORT', expiryDate: day(90) }).expect(400);
+      await post({ type: 'PASSPORT', vehicleId: ids.vehicle, userId: ids.worker, expiryDate: day(90) }).expect(400);
+      await post({ type: 'PASSPORT', vehicleId: ids.vehicle, expiryDate: day(90) }).expect(400);
+      await post({ type: 'VEHICLE_INSURANCE', userId: ids.worker, expiryDate: day(90) }).expect(400);
+      await post({ type: 'OTHER', userId: ids.worker, expiryDate: day(90) }).expect(400);
+      await post({ type: 'PASSPORT', userId: ids.worker, issueDate: day(91), expiryDate: day(90) }).expect(400);
+      await post({ type: 'PASSPORT', userId: ids.worker }).expect(400);
+    });
+
+    it('shows valid, expiring and expired documents, soonest first', async () => {
+      const add = async (b: object) => (await api().post('/api/documents').set(as('pm')).send(b).expect(201)).body;
+      ids.docValid = (await add({ type: 'PASSPORT', userId: ids.worker, number: 'N123', expiryDate: day(200) })).id;
+      ids.docSoon = (await add({ type: 'VEHICLE_INSURANCE', vehicleId: ids.vehicle, expiryDate: day(20) })).id;
+      ids.docExpired = (await add({ type: 'EMIRATES_ID', userId: ids.worker, expiryDate: day(-5) })).id;
+      const list = await api().get('/api/documents').set(as('pm')).expect(200);
+      expect(list.body.map((d: any) => [d.id, d.status])).toEqual([[ids.docExpired, 'EXPIRED'], [ids.docSoon, 'EXPIRING'], [ids.docValid, 'VALID']]);
+      expect(list.body[0].user.name).toBe('Worker A');
+      expect(list.body[0].user.passwordHash).toBeUndefined();
+      const staff = await api().get('/api/documents/staff').set(as('pm')).expect(200);
+      expect(Object.keys(staff.body[0]).sort()).toEqual(['designation', 'id', 'name', 'role']);
+    });
+
+    it('stores, replaces and removes the scan', async () => {
+      const url = `/api/documents/${ids.docSoon}/file`;
+      await api().get(url).set(as('pm')).expect(404);
+      await api().post(url).set(as('pm')).attach('file', Buffer.from('x'), { filename: 'a.exe', contentType: 'application/x-msdownload' }).expect(400);
+      const up = await api().post(url).set(as('pm')).attach('file', Buffer.from('%PDF-1'), { filename: 'policy.pdf', contentType: 'application/pdf' }).expect(201);
+      expect(up.body.fileName).toBe('policy.pdf');
+      expect(up.body.storageKey).toBeUndefined();
+      await api().post(url).set(as('pm')).attach('file', Buffer.from('%PDF-2'), { filename: 'new.pdf', contentType: 'application/pdf' }).expect(201);
+      const dl = await api().get(url).set(as('pm')).buffer(true).parse((res, cb) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      }).expect(200);
+      expect((dl.body as Buffer).toString()).toBe('%PDF-2');
+      await api().get(url).set(as('sup')).expect(403);
+      expect((await api().delete(url).set(as('pm')).expect(200)).body.fileName).toBeNull();
+      await api().get(url).set(as('pm')).expect(404);
+    });
+
+    it('alerts once per stage, and again after a renewal nears expiry', async () => {
+      const scheduler = app.get(NotificationSchedulerService);
+      await scheduler.runAll(new Date());
+      const docAlerts = async (who: string) => (await api().get('/api/notifications').set(as(who)).expect(200)).body.filter((n: any) => n.type.startsWith('DOCUMENT_'));
+      const first = await docAlerts('pm');
+      expect(first.map((n: any) => n.type).sort()).toEqual(['DOCUMENT_EXPIRED', 'DOCUMENT_EXPIRING']);
+      expect(first.find((n: any) => n.type === 'DOCUMENT_EXPIRED').body).toContain('Emirates ID of Worker A');
+      expect(await docAlerts('sup')).toHaveLength(0);
+      await scheduler.runAll(new Date());
+      expect(await docAlerts('pm')).toHaveLength(2);
+      const renewed = await api().patch(`/api/documents/${ids.docExpired}`).set(as('pm')).send({ expiryDate: day(6) }).expect(200);
+      expect(renewed.body.status).toBe('EXPIRING');
+      await scheduler.runAll(new Date());
+      expect(await docAlerts('pm')).toHaveLength(3);
+    });
+
+    it('deletes a vehicle together with its documents', async () => {
+      await api().delete(`/api/vehicles/${ids.vehicle}`).set(as('sup')).expect(403);
+      await api().delete(`/api/vehicles/${ids.vehicle}`).set(as('pm')).expect(200);
+      const list = await api().get('/api/documents').set(as('pm')).expect(200);
+      expect(list.body.map((d: any) => d.id)).not.toContain(ids.docSoon);
+      await api().delete(`/api/documents/${ids.docValid}`).set(as('pm')).expect(200);
     });
   });
 

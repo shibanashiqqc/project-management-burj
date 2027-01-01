@@ -11,8 +11,8 @@ import '../../core/theme.dart';
 import '../../core/widgets/common.dart';
 
 BadgeTone _tone(String type) => switch (type) {
-      'PROJECT_OVERDUE' || 'PAYMENT_OVERDUE' => BadgeTone.critical,
-      'DEADLINE_APPROACHING' || 'MATERIALS_PENDING' || 'PAYMENT_DUE' || 'RETENTION_DUE' => BadgeTone.warning,
+      'PROJECT_OVERDUE' || 'PAYMENT_OVERDUE' || 'DOCUMENT_EXPIRED' => BadgeTone.critical,
+      'DEADLINE_APPROACHING' || 'MATERIALS_PENDING' || 'PAYMENT_DUE' || 'RETENTION_DUE' || 'DOCUMENT_EXPIRING' => BadgeTone.warning,
       'PROJECT_STARTING_SOON' || 'NOTICE' => BadgeTone.info,
       'COMPLETION_CERTIFICATE_PENDING' || 'INVOICE_SUBMISSION_PENDING' => BadgeTone.violet,
       _ => BadgeTone.neutral,
@@ -30,6 +30,7 @@ IconData _icon(String type) => switch (type) {
       'RETENTION_DUE' => LucideIcons.piggyBank,
       'PROJECT_ARCHIVED' => LucideIcons.archive,
       'NOTICE' => LucideIcons.megaphone,
+      'DOCUMENT_EXPIRING' || 'DOCUMENT_EXPIRED' => LucideIcons.idCard,
       _ => LucideIcons.bell,
     };
 
@@ -97,6 +98,8 @@ class NotificationsScreen extends ConsumerWidget {
                         context.go('/notices/${n.noticeId}');
                       } else if (n.projectId != null) {
                         context.go('/projects/${n.projectId}');
+                      } else if (n.type.startsWith('DOCUMENT_')) {
+                        context.go('/documents');
                       }
                     },
                     child: Container(

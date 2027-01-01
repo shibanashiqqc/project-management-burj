@@ -11,6 +11,7 @@ export const PERMISSIONS = {
   RECORD_SITE: 'RECORD_SITE',
   VIEW_FINANCE: 'VIEW_FINANCE',
   MANAGE_FINANCE: 'MANAGE_FINANCE',
+  MANAGE_DOCUMENTS: 'MANAGE_DOCUMENTS',
 } as const;
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 export const ALL_PERMISSIONS = Object.values(PERMISSIONS) as Permission[];
@@ -22,6 +23,7 @@ export const PERMISSION_INFO: Record<Permission, { label: string; description: s
   RECORD_SITE: { label: 'Record site work', description: 'Daily reports, purchases, snags, task updates and site photos on their projects.' },
   VIEW_FINANCE: { label: 'See money', description: 'Contract values, invoices, costs and profit.' },
   MANAGE_FINANCE: { label: 'Manage accounts', description: 'Create invoices, record payments and expenses. Includes seeing money.' },
+  MANAGE_DOCUMENTS: { label: 'Vehicle & staff documents', description: 'See and update vehicle papers and staff IDs, and get alerts before they expire.' },
 };
 
 /** Roles whose privileges the Main Admin can change. EMPLOYEE cannot sign in, ADMIN has everything. */
@@ -30,7 +32,7 @@ export const EDITABLE_ROLES: Role[] = [Role.MANAGER, Role.SUPERVISOR, Role.ENGIN
 /** Same access as before privileges became editable; Engineer starts like a Site Supervisor. */
 export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   ADMIN: ALL_PERMISSIONS,
-  MANAGER: ['VIEW_ALL_PROJECTS', 'MANAGE_PROJECTS', 'MANAGE_CLIENTS', 'RECORD_SITE', 'VIEW_FINANCE'],
+  MANAGER: ['VIEW_ALL_PROJECTS', 'MANAGE_PROJECTS', 'MANAGE_CLIENTS', 'RECORD_SITE', 'VIEW_FINANCE', 'MANAGE_DOCUMENTS'],
   SUPERVISOR: ['RECORD_SITE'],
   ENGINEER: ['RECORD_SITE'],
   ACCOUNTS: ['VIEW_ALL_PROJECTS', 'VIEW_FINANCE', 'MANAGE_FINANCE'],
