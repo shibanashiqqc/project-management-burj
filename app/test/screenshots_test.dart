@@ -11,7 +11,7 @@ import 'package:burj_pm/core/providers.dart' show showDemoLogin;
 import 'package:burj_pm/core/router.dart';
 import 'package:burj_pm/core/widgets/common.dart' show confirm;
 import 'package:burj_pm/main.dart';
-import 'package:flutter/services.dart' show FontLoader;
+import 'package:flutter/services.dart' show FontLoader, MethodCall, StandardMethodCodec;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -85,6 +85,19 @@ void main() {
       testWidgets('desktop $name $mode', (t) => _shoot(t, name: 'desktop_${name}_$mode', size: desktop, dark: dark, path: path, loggedIn: loggedIn), skip: !_enabled);
       testWidgets('phone $name $mode', (t) => _shoot(t, name: 'phone_${name}_$mode', size: phone, dark: dark, path: path, loggedIn: loggedIn), skip: !_enabled);
     }
+  }
+
+  // Project files, with files being dragged over the page.
+  for (final dark in [false, true]) {
+    final mode = dark ? 'dark' : 'light';
+    testWidgets('desktop files $mode', (t) => _shoot(t, name: 'desktop_files_$mode', size: desktop, dark: dark, path: '/projects/p1', action: (t) async {
+          await t.tap(find.text('Files'));
+          await t.pumpAndSettle();
+          final at = t.getCenter(find.text('Shop drawing rev B.pdf'));
+          for (final m in ['entered', 'updated']) {
+            await t.binding.defaultBinaryMessenger.handlePlatformMessage('desktop_drop', const StandardMethodCodec().encodeMethodCall(MethodCall(m, [at.dx, at.dy])), (_) {});
+          }
+        }), skip: !_enabled);
   }
 
   // Modals and sheets.

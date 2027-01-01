@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/file_drop_zone.dart';
 import '../../core/widgets/form_fields.dart';
 import 'invoice_form.dart';
 
@@ -106,23 +107,30 @@ class InvoiceDetailScreen extends ConsumerWidget {
                         ),
                     ]),
             ),
-            SectionCard(
-              title: 'Invoice copy and attachments',
-              action: role.canWriteFinance
-                  ? TextButton.icon(
-                      onPressed: () async {
-                        if (await pickAndUpload(context, ref, projectId: i.projectId, category: AttachmentCategory.invoice, invoiceId: i.id)) _refresh(ref, i);
-                      },
-                      icon: const Icon(LucideIcons.fileUp, size: 16),
-                      label: const Text('Upload'),
-                    )
-                  : null,
-              child: i.attachments.isEmpty
-                  ? const EmptyState('No files attached')
-                  : Column(children: [
-                      for (final a in i.attachments)
-                        ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(LucideIcons.paperclip), title: Text(a.fileName), subtitle: Text(fmtSize(a.size)), onTap: () => openAttachment(context, ref, a)),
-                    ]),
+            FileDropZone(
+              enabled: role.canWriteFinance,
+              label: 'Drop to attach to this invoice',
+              onFiles: (files) async {
+                if (await uploadFiles(context, ref, files, projectId: i.projectId, category: AttachmentCategory.invoice, invoiceId: i.id) && context.mounted) _refresh(ref, i);
+              },
+              child: SectionCard(
+                title: 'Invoice copy and attachments',
+                action: role.canWriteFinance
+                    ? TextButton.icon(
+                        onPressed: () async {
+                          if (await pickAndUpload(context, ref, projectId: i.projectId, category: AttachmentCategory.invoice, invoiceId: i.id)) _refresh(ref, i);
+                        },
+                        icon: const Icon(LucideIcons.fileUp, size: 16),
+                        label: const Text('Upload'),
+                      )
+                    : null,
+                child: i.attachments.isEmpty
+                    ? EmptyState(role.canWriteFinance && supportsFileDrop ? 'No files attached. Drag files here or use Upload.' : 'No files attached')
+                    : Column(children: [
+                        for (final a in i.attachments)
+                          ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(LucideIcons.paperclip), title: Text(a.fileName), subtitle: Text(fmtSize(a.size)), onTap: () => openAttachment(context, ref, a)),
+                      ]),
+              ),
             ),
           ],
         );

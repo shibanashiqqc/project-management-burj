@@ -9,6 +9,7 @@ import '../../../core/models.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/file_drop_zone.dart';
 import '../../../core/widgets/form_fields.dart';
 import '../project_detail_screen.dart';
 
@@ -37,6 +38,8 @@ class SiteTab extends ConsumerWidget {
   }
 }
 
+Widget _dropHint(BuildContext context, String text) => Padding(padding: const EdgeInsets.only(top: 4), child: Text(text, style: context.tt.bodySmall));
+
 class _DailyReports extends ConsumerWidget {
   const _DailyReports({required this.project, required this.canWrite});
   final Project project;
@@ -59,32 +62,43 @@ class _DailyReports extends ConsumerWidget {
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('$days report days · $manDays man-days · ${hours.toStringAsFixed(0)} man-hours', style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 8),
+            if (canWrite && supportsFileDrop) _dropHint(context, 'Drag photos onto a report to attach them.'),
             for (final r in list)
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: Text(fmtDate(r.reportDate)),
-                subtitle: Text('${r.employeesWorked} workers · ${r.workingHours.toStringAsFixed(1)} h/day · ${r.progressPercent}% · ${r.authorName}'),
-                childrenPadding: const EdgeInsets.only(bottom: 12),
-                expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(r.workDone),
-                  if (r.remarks != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Remarks: ${r.remarks}', style: Theme.of(context).textTheme.bodySmall)),
-                  const SizedBox(height: 8),
-                  Wrap(spacing: 6, runSpacing: 6, children: [
-                    for (final a in r.attachments) ActionChip(avatar: Icon(a.isImage ? LucideIcons.image : LucideIcons.fileText, size: 16), label: Text(a.fileName), onPressed: () => openAttachment(context, ref, a)),
-                    if (canWrite)
-                      ActionChip(
-                        avatar: const Icon(LucideIcons.imagePlus, size: 16),
-                        label: const Text('Add photos'),
-                        onPressed: () async {
-                          if (await pickAndUpload(context, ref, projectId: project.id, category: AttachmentCategory.dailyReport, dailyReportId: r.id)) {
-                            ref.invalidate(reportsProvider(project.id));
-                            ref.invalidate(attachmentsProvider(project.id));
-                          }
-                        },
-                      ),
-                  ]),
-                ],
+              FileDropZone(
+                enabled: canWrite,
+                label: 'Drop to add to the report of ${fmtDate(r.reportDate)}',
+                onFiles: (files) async {
+                  if (await uploadFiles(context, ref, files, projectId: project.id, category: AttachmentCategory.dailyReport, dailyReportId: r.id) && context.mounted) {
+                    ref.invalidate(reportsProvider(project.id));
+                    ref.invalidate(attachmentsProvider(project.id));
+                  }
+                },
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(fmtDate(r.reportDate)),
+                  subtitle: Text('${r.employeesWorked} workers · ${r.workingHours.toStringAsFixed(1)} h/day · ${r.progressPercent}% · ${r.authorName}'),
+                  childrenPadding: const EdgeInsets.only(bottom: 12),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(r.workDone),
+                    if (r.remarks != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Remarks: ${r.remarks}', style: Theme.of(context).textTheme.bodySmall)),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 6, runSpacing: 6, children: [
+                      for (final a in r.attachments) ActionChip(avatar: Icon(a.isImage ? LucideIcons.image : LucideIcons.fileText, size: 16), label: Text(a.fileName), onPressed: () => openAttachment(context, ref, a)),
+                      if (canWrite)
+                        ActionChip(
+                          avatar: const Icon(LucideIcons.imagePlus, size: 16),
+                          label: const Text('Add photos'),
+                          onPressed: () async {
+                            if (await pickAndUpload(context, ref, projectId: project.id, category: AttachmentCategory.dailyReport, dailyReportId: r.id)) {
+                              ref.invalidate(reportsProvider(project.id));
+                              ref.invalidate(attachmentsProvider(project.id));
+                            }
+                          },
+                        ),
+                    ]),
+                  ],
+                ),
               ),
           ]);
         },
@@ -180,42 +194,53 @@ class _Purchases extends ConsumerWidget {
           final total = list.fold<double>(0, (s, p) => s + p.amount);
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('Total ${fmtMoney(total, currency)}', style: Theme.of(context).textTheme.titleSmall),
+            if (canWrite && supportsFileDrop) _dropHint(context, 'Drag a bill or photo onto an item to attach it.'),
             for (final p in list)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(p.item),
-                subtitle: Text([fmtDate(p.purchaseDate), p.vendor, if (p.billNumber != null) 'Bill ${p.billNumber}'].whereType<String>().join(' · ')),
-                trailing: Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  if (!p.delivered) const StatusBadge('Pending delivery', tone: BadgeTone.warning),
-                  Text(fmtMoney(p.amount, currency)),
-                  PopupMenuButton<String>(
-                    itemBuilder: (_) => [
-                      for (final a in p.attachments) PopupMenuItem(value: 'open:${a.id}', child: Text('Open ${a.fileName}')),
-                      if (canWrite) const PopupMenuItem(value: 'bill', child: Text('Attach bill or photo')),
-                      if (canWrite && !p.delivered) const PopupMenuItem(value: 'delivered', child: Text('Mark delivered')),
-                      if (canWrite && role.canManageProjects) const PopupMenuItem(value: 'delete', child: Text('Delete')),
-                    ],
-                    onSelected: (v) async {
-                      if (v.startsWith('open:')) {
-                        await openAttachment(context, ref, p.attachments.firstWhere((a) => 'open:${a.id}' == v));
-                      } else if (v == 'bill') {
-                        if (await pickAndUpload(context, ref, projectId: project.id, category: AttachmentCategory.purchaseBill, purchaseId: p.id)) {
-                          ref.invalidate(purchasesProvider(project.id));
+              FileDropZone(
+                enabled: canWrite,
+                label: 'Drop to attach to ${p.item}',
+                onFiles: (files) async {
+                  if (await uploadFiles(context, ref, files, projectId: project.id, category: AttachmentCategory.purchaseBill, purchaseId: p.id) && context.mounted) {
+                    ref.invalidate(purchasesProvider(project.id));
+                    ref.invalidate(attachmentsProvider(project.id));
+                  }
+                },
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(p.item),
+                  subtitle: Text([fmtDate(p.purchaseDate), p.vendor, if (p.billNumber != null) 'Bill ${p.billNumber}'].whereType<String>().join(' · ')),
+                  trailing: Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    if (!p.delivered) const StatusBadge('Pending delivery', tone: BadgeTone.warning),
+                    Text(fmtMoney(p.amount, currency)),
+                    PopupMenuButton<String>(
+                      itemBuilder: (_) => [
+                        for (final a in p.attachments) PopupMenuItem(value: 'open:${a.id}', child: Text('Open ${a.fileName}')),
+                        if (canWrite) const PopupMenuItem(value: 'bill', child: Text('Attach bill or photo')),
+                        if (canWrite && !p.delivered) const PopupMenuItem(value: 'delivered', child: Text('Mark delivered')),
+                        if (canWrite && role.canManageProjects) const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                      ],
+                      onSelected: (v) async {
+                        if (v.startsWith('open:')) {
+                          await openAttachment(context, ref, p.attachments.firstWhere((a) => 'open:${a.id}' == v));
+                        } else if (v == 'bill') {
+                          if (await pickAndUpload(context, ref, projectId: project.id, category: AttachmentCategory.purchaseBill, purchaseId: p.id)) {
+                            ref.invalidate(purchasesProvider(project.id));
+                          }
+                        } else if (v == 'delivered') {
+                          await runAction(context, () async {
+                            await ref.read(apiProvider).patch('/purchases/${p.id}', {'delivered': true});
+                            ref.invalidate(purchasesProvider(project.id));
+                          });
+                        } else if (v == 'delete' && await confirm(context, 'Delete purchase', 'Delete "${p.item}"?', destructive: true, confirmLabel: 'Delete') && context.mounted) {
+                          await runAction(context, () async {
+                            await ref.read(apiProvider).delete('/purchases/${p.id}');
+                            ref.invalidate(purchasesProvider(project.id));
+                          });
                         }
-                      } else if (v == 'delivered') {
-                        await runAction(context, () async {
-                          await ref.read(apiProvider).patch('/purchases/${p.id}', {'delivered': true});
-                          ref.invalidate(purchasesProvider(project.id));
-                        });
-                      } else if (v == 'delete' && await confirm(context, 'Delete purchase', 'Delete "${p.item}"?', destructive: true, confirmLabel: 'Delete') && context.mounted) {
-                        await runAction(context, () async {
-                          await ref.read(apiProvider).delete('/purchases/${p.id}');
-                          ref.invalidate(purchasesProvider(project.id));
-                        });
-                      }
-                    },
-                  ),
-                ]),
+                      },
+                    ),
+                  ]),
+                ),
               ),
           ]);
         },
