@@ -154,6 +154,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
           error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(accountsOverviewProvider)),
           data: (o) {
             final followUps = (o['followUps'] as List).cast<Map<String, dynamic>>();
+            final toInvoice = ((o['toInvoice'] as List?) ?? const []).cast<Map<String, dynamic>>();
             final invoiced = (o['totalInvoiced'] as num).toDouble();
             final received = (o['totalReceived'] as num).toDouble();
             final outstanding = (o['totalOutstanding'] as num).toDouble();
@@ -174,6 +175,15 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                 ])
               else
                 _MoneyHero(outstanding: m(outstanding), received: m(received), invoiced: m(invoiced), pct: pct, overdue: overdue.toInt()),
+              if (toInvoice.isNotEmpty) ...[
+                SizedBox(height: wide ? 20 : 14),
+                SectionCard(
+                  title: 'Ready to invoice (${toInvoice.length})',
+                  icon: LucideIcons.receiptText,
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(children: [for (final p in toInvoice) _ToInvoiceRow(p, m, canInvoice: role.canWriteFinance)]),
+                ),
+              ],
               if (followUps.isNotEmpty) ...[
                 SizedBox(height: wide ? 20 : 14),
                 SectionCard(
@@ -206,6 +216,58 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
           data: invoiceList,
         ),
       ],
+    );
+  }
+}
+
+/// A completed project waiting for its invoice, with what Accounts needs to raise it.
+class _ToInvoiceRow extends ConsumerWidget {
+  const _ToInvoiceRow(this.p, this.m, {required this.canInvoice});
+  final Map<String, dynamic> p;
+  final String Function(num?) m;
+  final bool canInvoice;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final completed = p['completionDate'] as String?;
+    final remaining = p['remaining'] as num?;
+    final partly = (p['invoiceCount'] as num) > 0;
+    final details = [
+      if (p['lpoNumber'] != null) 'LPO: ${p['lpoNumber']}',
+      if (completed != null) 'Completed ${fmtDate(DateTime.parse(completed).toLocal())}',
+      if (p['contractValue'] != null) 'Contract ${m(p['contractValue'] as num)}',
+      if (partly) 'Invoiced ${m(p['invoiced'] as num)}',
+    ].join(' · ');
+    final badge = partly ? const StatusBadge('Part invoiced', tone: BadgeTone.info) : const StatusBadge('Not invoiced', tone: BadgeTone.warning);
+    final button = canInvoice
+        ? FilledButton(
+            onPressed: () async {
+              final id = await showInvoiceForm(context, ref, projectId: p['id'] as String, suggestedSubtotal: remaining?.toDouble());
+              if (id != null && context.mounted) context.go('/accounts/invoices/$id');
+            },
+            child: const Text('Create invoice'),
+          )
+        : null;
+    final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('${p['code']} · ${p['name']}', style: context.tt.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+      const SizedBox(height: 2),
+      Text('${p['client']?['companyName'] ?? ''}', style: context.tt.bodyMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+      const SizedBox(height: 2),
+      Text(details, style: context.tt.bodySmall),
+    ]);
+    return InkWell(
+      onTap: () => context.go('/projects/${p['id']}'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: wide
+            ? Row(children: [Expanded(child: text), const SizedBox(width: 12), badge, if (button != null) ...[const SizedBox(width: 12), button]])
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                text,
+                const SizedBox(height: 8),
+                Row(children: [badge, const Spacer(), ?button]),
+              ]),
+      ),
     );
   }
 }

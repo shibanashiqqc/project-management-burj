@@ -55,6 +55,9 @@ class _ReviewTabState extends ConsumerState<ReviewTab> {
             check(p.openSnags == 0, p.openSnags == 0 ? 'Snag list cleared' : '${p.openSnags} snag item(s) still open'),
             check(p.hasCompletionCertificate, 'Signed completion certificate uploaded'),
             check(p.completionVerified, 'Completion verified by project manager'),
+            check(p.invoiceCount > 0, p.invoiceCount > 0 ? 'Invoiced' : 'Invoice raised by Accounts'),
+            if (p.status == ProjectStatus.completed && p.invoiceCount == 0)
+              Text('This project is waiting in Accounts under "Ready to invoice". It can be closed after the invoice is raised.', style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 8),
             if (closedOrArchived)
               Text('Closed on ${fmtDate(DateTime.tryParse(p.json['closedAt'] ?? '')?.toLocal())} by ${p.json['approvedBy']?['name'] ?? '—'}${p.closingRemarks == null ? '' : '\n${p.closingRemarks}'}')

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ExpenseCategory, PaymentStatus } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+export const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** VAT and total for an invoice subtotal. */
 export function computeInvoiceTotals(subtotal: number, vatRate: number) {

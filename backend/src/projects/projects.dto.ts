@@ -1,7 +1,8 @@
 import { PartialType } from '@nestjs/swagger';
 import { Priority, ProjectStatus, WorkCategory } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsDateString, IsEnum, IsNumber, IsOptional, IsString, IsUrl, IsUUID, Min, MinLength } from 'class-validator';
+import { IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsNumber, IsOptional, IsString, IsUrl, IsUUID, Min, MinLength } from 'class-validator';
+import { REOPEN_TARGETS } from './project-workflow';
 
 export class CreateProjectDto {
   @IsString() @MinLength(2) name!: string;
@@ -59,6 +60,12 @@ export class StatusChangeDto {
 
 export class CloseProjectDto {
   @IsOptional() @IsString() closingRemarks?: string;
+}
+
+export class ReopenProjectDto {
+  /** COMPLETED to correct details or invoices, ONGOING when more site work is needed. */
+  @IsOptional() @IsIn(REOPEN_TARGETS) status?: ProjectStatus;
+  @IsOptional() @IsString() remarks?: string;
 }
 
 export class ReviewProjectDto {

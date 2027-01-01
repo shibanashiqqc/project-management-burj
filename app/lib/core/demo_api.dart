@@ -305,8 +305,10 @@ class DemoStore {
     final c = clients.firstWhere((x) => x['id'] == p['clientId'], orElse: () => {'id': p['clientId'], 'companyName': 'Unknown client'});
     final status = p['status'] as String;
     final hasCert = attachments.any((a) => a['projectId'] == id && a['category'] == 'COMPLETION_CERTIFICATE');
+    final invoiceCount = invoices.where((i) => i['projectId'] == id).length;
     return {
       ...p,
+      '_count': {'invoices': invoiceCount},
       if (!finance) ...{'contractValue': null, 'advanceAmount': null, 'retentionAmount': null},
       'client': c,
       'supervisor': p['supervisorId'] == null ? null : _userRef(p['supervisorId']),
@@ -323,6 +325,7 @@ class DemoStore {
         if (status != 'COMPLETED') 'Project must be marked completed first',
         if (!hasCert) 'Upload the signed completion certificate',
         if (p['completionVerified'] != true) 'Verify the completed work',
+        if (invoiceCount == 0) 'Project has not been invoiced yet',
       ],
     };
   }
@@ -365,6 +368,23 @@ class DemoStore {
     final p = projects.where((x) => x['id'] == i['projectId']).firstOrNull;
     return {...i, 'paymentStatus': _paymentStatus(i), 'project': p == null ? null : {'id': p['id'], 'code': p['code'], 'name': p['name']}};
   }
+
+  /// Completed projects with no invoice yet, or with part of the contract value still to invoice.
+  List<DemoJson> _toInvoice() => [
+        for (final p in projects.where((p) => p['status'] == 'COMPLETED'))
+          () {
+            final own = invoices.where((i) => i['projectId'] == p['id']);
+            final invoiced = _sum(own, 'subtotal');
+            final value = p['contractValue'] as num?;
+            return {
+              ...p,
+              'client': clients.firstWhere((c) => c['id'] == p['clientId']),
+              'invoiceCount': own.length,
+              'invoiced': invoiced,
+              'remaining': value == null ? null : (value > invoiced ? value - invoiced : 0),
+            };
+          }(),
+      ].where((p) => p['invoiceCount'] == 0 || (p['remaining'] as num? ?? 0) > 0).toList();
 
   DemoJson _dashboard(bool finance) {
     int count(String s) => projects.where((p) => p['status'] == s).length;
@@ -518,6 +538,7 @@ class DemoStore {
           'totalOutstanding': invoiced - received,
           'overdueCount': invoices.where((i) => _paymentStatus(i) != 'RECEIVED' && DateTime.parse(i['expectedPaymentDate']).isBefore(now)).length,
           'followUps': [for (final i in invoices.where((i) => i['followUpDate'] != null && _paymentStatus(i) != 'RECEIVED')) _invoice(i)],
+          'toInvoice': _toInvoice(),
         };
       case 'GET notifications':
         if (seg.length > 1 && seg[1] == 'unread-count') return {'count': notifications.where((n) => n['read'] != true).length};
@@ -635,6 +656,9 @@ class DemoStore {
             }));
           case 'close':
             return _project(_patch(projects, id, {...body, 'status': 'CLOSED'}));
+          case 'reopen':
+            if (role != 'ADMIN') throw ApiException('You do not have permission for this action', statusCode: 403);
+            return _project(_patch(projects, id, {'status': body['status'] ?? 'COMPLETED', if (body['status'] == 'ONGOING') 'completionVerified': false}));
           case 'archive':
             return _project(_patch(projects, id, {'status': 'ARCHIVED'}));
           case 'review':

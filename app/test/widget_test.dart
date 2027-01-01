@@ -131,6 +131,66 @@ void main() {
     expect(find.text('Mark completed'), findsOneWidget);
   });
 
+  for (final status in ['CLOSED', 'ARCHIVED']) {
+    testWidgets('only the Main Admin can reopen a $status project', (tester) async {
+      Object? sent;
+      Future<void> open(String role) async {
+        await pumpApp(tester, role: role, extra: {
+          'GET /projects/p1': (_) => projectJson(status: status),
+          'POST /projects/p1/reopen': (b) {
+            sent = b;
+            return projectJson(status: 'COMPLETED');
+          },
+        });
+        await tester.tap(find.text('Projects').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('GRP Water Tank Installation', findRichText: true).first);
+        await tester.pumpAndSettle();
+      }
+
+      await open('MANAGER');
+      expect(find.text('Reopen project'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await open('ADMIN');
+      await tester.tap(find.text('Reopen project'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reopen'));
+      await tester.pumpAndSettle();
+      expect(sent, {'status': 'COMPLETED'});
+    });
+  }
+
+  testWidgets('accounts sees completed projects waiting for an invoice and can raise it', (tester) async {
+    Object? sent;
+    await pumpApp(tester, role: 'ACCOUNTS', extra: {
+      'GET /accounts/overview': (_) => {
+            'totalInvoiced': 0, 'totalReceived': 0, 'totalOutstanding': 0, 'overdueCount': 0, 'followUps': [],
+            'toInvoice': [
+              {
+                'id': 'p1', 'code': 'PRJ-2026-0001', 'name': 'GRP Water Tank Installation', 'lpoNumber': 'LPO-77', 'completionDate': '2026-12-20T00:00:00.000Z',
+                'client': {'companyName': 'Acme LLC'}, 'contractValue': 85000, 'invoiceCount': 0, 'invoiced': 0, 'remaining': 85000,
+              },
+            ],
+          },
+      'GET /invoices': (_) => [],
+      'POST /invoices': (b) {
+        sent = b;
+        throw Exception('stop here');
+      },
+    });
+    await tester.tap(find.text('Accounts').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Ready to invoice (1)'), findsOneWidget);
+    expect(find.textContaining('LPO: LPO-77'), findsOneWidget);
+    await tester.tap(find.text('Create invoice'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'INV-9');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(sent, containsPair('projectId', 'p1'));
+    expect(sent, containsPair('subtotal', 85000));
+  });
+
   testWidgets('starting work sends the status change', (tester) async {
     Object? sent;
     final api = await pumpApp(tester, role: 'MANAGER', extra: {

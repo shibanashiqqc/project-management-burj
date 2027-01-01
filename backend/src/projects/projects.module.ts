@@ -1,10 +1,11 @@
 import { Body, Controller, Get, HttpCode, Module, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AccountsModule } from '../accounts/accounts.module';
-import { AuthUser, CurrentUser } from '../common/auth.decorators';
+import { Role } from '@prisma/client';
+import { AuthUser, CurrentUser, Roles } from '../common/auth.decorators';
 import { RequireAnyPermission, RequirePermissions } from '../common/permissions';
 import { NotificationsModule } from '../notifications/notifications.module';
-import { CloseProjectDto, CreateProjectDto, ProjectQueryDto, ReviewProjectDto, SetMembersDto, StatusChangeDto, UpdateProjectDto } from './projects.dto';
+import { CloseProjectDto, CreateProjectDto, ProjectQueryDto, ReopenProjectDto, ReviewProjectDto, SetMembersDto, StatusChangeDto, UpdateProjectDto } from './projects.dto';
 import { ProjectsService } from './projects.service';
 
 @ApiTags('projects')
@@ -33,6 +34,11 @@ export class ProjectsController {
   @RequirePermissions('MANAGE_PROJECTS')
   @Post(':id/close') @HttpCode(200)
   close(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CloseProjectDto) { return this.projects.close(u, id, dto.closingRemarks); }
+
+  /** Main Admin only: brings a closed or archived project back so it can be corrected. */
+  @Roles(Role.ADMIN)
+  @Post(':id/reopen') @HttpCode(200)
+  reopen(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ReopenProjectDto) { return this.projects.reopen(u, id, dto); }
 
   @RequirePermissions('MANAGE_PROJECTS')
   @Post(':id/review') @HttpCode(200)
