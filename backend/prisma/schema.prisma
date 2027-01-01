@@ -95,6 +95,24 @@ enum NotificationType {
   TASK_ASSIGNED
   PROJECT_ASSIGNED
   NOTICE
+  DOCUMENT_EXPIRING
+  DOCUMENT_EXPIRED
+}
+
+/// Papers with an expiry date. The first four belong to vehicles, OTHER to either, the rest to staff.
+enum ValidityDocumentType {
+  VEHICLE_REGISTRATION
+  VEHICLE_INSURANCE
+  VEHICLE_INSPECTION
+  VEHICLE_PERMIT
+  EMIRATES_ID
+  PASSPORT
+  RESIDENCE_VISA
+  LABOUR_CARD
+  DRIVING_LICENCE
+  MEDICAL_INSURANCE
+  SAFETY_CERTIFICATE
+  OTHER
 }
 
 enum NoticeCategory {
@@ -126,6 +144,7 @@ model User {
   notices            Notice[]        @relation("NoticeAuthor")
   noticeReads        NoticeRead[]
   devices            DeviceToken[]
+  validityDocuments  ValidityDocument[]
 }
 
 model Client {
@@ -203,6 +222,7 @@ model Project {
   expenses     Expense[]
   invoices     Invoice[]
   notifications Notification[]
+  vehicles     Vehicle[]
 
   @@index([status])
   @@index([clientId])
@@ -422,6 +442,45 @@ model DeviceToken {
   @@index([userId])
 }
 
+/// Company vehicle, optionally working on a project.
+model Vehicle {
+  id          String   @id @default(uuid())
+  name        String
+  plateNumber String   @unique
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  remarks     String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  documents ValidityDocument[]
+}
+
+/// Vehicle paper or staff ID with an expiry date. Belongs to exactly one vehicle or one person.
+model ValidityDocument {
+  id         String               @id @default(uuid())
+  vehicleId  String?
+  vehicle    Vehicle?             @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       ValidityDocumentType
+  /// What the document is when type is OTHER.
+  title      String?
+  number     String?
+  issueDate  DateTime?            @db.Date
+  expiryDate DateTime             @db.Date
+  remarks    String?              @db.Text
+  /// Optional scan or photo.
+  fileName   String?
+  mimeType   String?
+  size       Int?
+  storageKey String?              @unique
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+
+  @@index([expiryDate])
+}
+
 /// Single-row company settings managed by the Main Admin.
 model Setting {
   id                      Int      @id @default(1)
@@ -436,6 +495,7 @@ model Setting {
   paymentDueDays          Int      @default(3)
   retentionWarningDays    Int      @default(14)
   autoArchiveAfterDays    Int      @default(30)
+  documentWarningDays     Int      @default(30)
   updatedAt               DateTime @updatedAt
 }
 

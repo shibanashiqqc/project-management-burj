@@ -9,6 +9,7 @@ import '../features/auth/auth_controller.dart';
 import '../features/auth/login_screen.dart';
 import '../features/clients/clients_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
+import '../features/documents/documents_screen.dart';
 import '../features/notices/notices_screen.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/projects/project_detail_screen.dart';
@@ -42,6 +43,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (loc.startsWith('/accounts') && !role.seesFinance) return '/';
       if (loc.startsWith('/clients') && !(role.canManageClients || role.canManageProjects)) return '/';
       if (loc.startsWith('/users') && !role.canManageProjects) return '/';
+      if (loc.startsWith('/documents') && !role.canManageDocuments) return '/';
       if (loc == '/projects/new' && !role.canManageProjects) return '/projects';
       return null;
     },
@@ -62,6 +64,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           GoRoute(path: '/clients', pageBuilder: (_, s) => _fade(s, const ClientsScreen())),
+          GoRoute(path: '/documents', pageBuilder: (_, s) => _fade(s, const DocumentsScreen())),
           GoRoute(path: '/users', pageBuilder: (_, s) => _fade(s, const UsersScreen())),
           GoRoute(
             path: '/accounts',
@@ -113,6 +116,7 @@ List<NavItem> navItemsFor(Role role) => [
       if (role.canManageClients || role.canManageProjects) const NavItem('/clients', 'Clients', LucideIcons.building2, LucideIcons.building2),
       if (role.seesFinance) const NavItem('/accounts', 'Accounts', LucideIcons.wallet, LucideIcons.wallet, section: 'Finance'),
       if (role.canManageProjects) const NavItem('/users', 'Team', LucideIcons.users, LucideIcons.users, section: 'Organisation'),
+      if (role.canManageDocuments) const NavItem('/documents', 'Vehicle & staff docs', LucideIcons.idCard, LucideIcons.idCard, section: 'Organisation'),
       const NavItem('/notifications', 'Alerts', LucideIcons.bell, LucideIcons.bell, section: 'Organisation'),
       const NavItem('/settings', 'Settings', LucideIcons.settings, LucideIcons.settings, section: 'Organisation'),
     ];
@@ -127,6 +131,7 @@ String titleFor(String location) {
   if (location.startsWith('/accounts/invoices')) return 'Invoice';
   if (location.startsWith('/accounts')) return 'Accounts';
   if (location.startsWith('/clients')) return 'Clients';
+  if (location.startsWith('/documents')) return 'Vehicle & staff docs';
   if (location.startsWith('/users')) return 'Team';
   if (location.startsWith('/notices/')) return 'Notice';
   if (location.startsWith('/notices')) return 'Notice board';

@@ -83,6 +83,16 @@ final noticeProvider = FutureProvider.autoDispose.family<Notice, String>(
 final noticeReadersProvider = FutureProvider.autoDispose.family<Json, String>(
     (ref, id) => ref.watch(apiProvider).get<Json>('/notices/$id/readers'));
 
+final validityDocumentsProvider = FutureProvider.autoDispose<List<ValidityDocument>>(
+    (ref) async => _list(await ref.watch(apiProvider).get('/documents')).map(ValidityDocument.new).toList());
+
+final vehiclesProvider = FutureProvider.autoDispose<List<Vehicle>>(
+    (ref) async => _list(await ref.watch(apiProvider).get('/vehicles')).map(Vehicle.new).toList());
+
+/// People a document can be added for.
+final documentStaffProvider = FutureProvider.autoDispose<List<AppUser>>(
+    (ref) async => _list(await ref.watch(apiProvider).get('/documents/staff')).map(AppUser.fromJson).toList());
+
 /// Unread notices for the nav badge, refreshed every minute while the app is open.
 final unreadNoticesProvider = FutureProvider.autoDispose<int>((ref) async {
   final timer = Timer(const Duration(minutes: 1), ref.invalidateSelf);

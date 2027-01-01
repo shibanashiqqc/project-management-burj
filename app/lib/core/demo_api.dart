@@ -59,6 +59,12 @@ typedef DemoJson = Map<String, dynamic>;
 
 String _d(int days) => DateTime.now().add(Duration(days: days)).toUtc().toIso8601String();
 
+/// Calendar day as the server sends date-only values.
+String _day(int days) {
+  final n = DateTime.now();
+  return DateTime.utc(n.year, n.month, n.day + days).toIso8601String();
+}
+
 String _month(int back) {
   final n = DateTime.now();
   final m = DateTime(n.year, n.month - back);
@@ -84,6 +90,7 @@ class DemoStore {
             (Perm.recordSite, 'Record site work', 'Daily reports, purchases, snags, task updates and site photos on their projects.'),
             (Perm.viewFinance, 'See money', 'Contract values, invoices, costs and profit.'),
             (Perm.manageFinance, 'Manage accounts', 'Create invoices, record payments and expenses. Includes seeing money.'),
+            (Perm.manageDocuments, 'Vehicle & staff documents', 'See and update vehicle papers and staff IDs, and get alerts before they expire.'),
           ])
             {'key': key, 'label': label, 'description': description},
         ],
@@ -93,7 +100,7 @@ class DemoStore {
         ],
       };
 
-  DemoJson settings = {'id': 1, 'companyName': 'Burj Sydney', 'companyTrn': '100987654300003', 'currency': 'AED', 'vatRate': 5};
+  DemoJson settings = {'id': 1, 'companyName': 'Burj Sydney', 'companyTrn': '100987654300003', 'currency': 'AED', 'vatRate': 5, 'documentWarningDays': 30};
   final users = <DemoJson>[];
   final clients = <DemoJson>[];
   final projects = <DemoJson>[];
@@ -106,6 +113,8 @@ class DemoStore {
   final invoices = <DemoJson>[];
   final notifications = <DemoJson>[];
   final notices = <DemoJson>[];
+  final vehicles = <DemoJson>[];
+  final documents = <DemoJson>[];
   /// Notice id -> user ids that have read it.
   final noticeReads = <String, Set<String>>{};
 
@@ -275,6 +284,24 @@ class DemoStore {
         'body': 'From Monday, nobody works on a roof without a harness and a second person present. Supervisors must note this in the daily report.',
         'expiresAt': null, 'createdById': 'u-admin', 'createdAt': _d(-6),
       },
+    ]);
+    vehicles.addAll([
+      {'id': 'v1', 'name': 'Toyota Hilux pickup', 'plateNumber': 'DUBAI K 48213', 'projectId': 'p1'},
+      {'id': 'v2', 'name': 'Mitsubishi Canter truck', 'plateNumber': 'DUBAI R 90357', 'projectId': 'p2'},
+      {'id': 'v3', 'name': 'Nissan Urvan crew van', 'plateNumber': 'SHARJAH 3 77120', 'projectId': null},
+    ]);
+    DemoJson doc(String id, String type, int expiresIn, {String? v, String? u, String? no}) =>
+        {'id': id, 'type': type, 'vehicleId': v, 'userId': u, 'number': no, 'issueDate': _day(expiresIn - 365), 'expiryDate': _day(expiresIn), 'fileName': expiresIn.isEven ? '$type.pdf' : null};
+    documents.addAll([
+      doc('d1', 'VEHICLE_REGISTRATION', -6, v: 'v2', no: 'MK-771204'),
+      doc('d2', 'VEHICLE_INSURANCE', 12, v: 'v1', no: 'POL-2026-5581'),
+      doc('d3', 'VEHICLE_REGISTRATION', 143, v: 'v1', no: 'MK-660912'),
+      doc('d4', 'VEHICLE_PERMIT', 5, v: 'v3', no: 'GP-1182'),
+      doc('d5', 'EMIRATES_ID', -2, u: 'e1', no: '784-0000-0000000-1'),
+      doc('d6', 'PASSPORT', 620, u: 'e0', no: 'N0000001'),
+      doc('d7', 'RESIDENCE_VISA', 24, u: 'e0', no: '201/2025/0000001'),
+      doc('d8', 'LABOUR_CARD', 210, u: 'e2', no: 'LC-0000231'),
+      doc('d9', 'DRIVING_LICENCE', 388, u: 'sup1', no: 'DL-0000452'),
     ]);
     noticeReads.addAll({'nt1': {'u-pm'}, 'nt2': {'u-pm', 'sup1', 'u-acc'}, 'nt3': {'u-pm'}});
     notifications.addAll([
@@ -475,6 +502,27 @@ class DemoStore {
     return _notice(n, api);
   }
 
+  // ------------------------------------------------------------ vehicle and staff documents
+
+  DemoJson _vehicle(DemoJson v) => {...v, 'project': projects.where((p) => p['id'] == v['projectId']).firstOrNull};
+
+  DemoJson _document(DemoJson d) {
+    final days = DateTime.parse(d['expiryDate']).difference(DateTime.parse(_day(0))).inDays;
+    return {
+      ...d,
+      'vehicle': vehicles.where((v) => v['id'] == d['vehicleId']).firstOrNull,
+      'user': _user(d['userId']),
+      'daysLeft': days,
+      'status': days < 0 ? 'EXPIRED' : (days <= (settings['documentWarningDays'] as num) ? 'EXPIRING' : 'VALID'),
+    };
+  }
+
+  DemoJson _documentDates(DemoJson b) => {
+        ...b,
+        for (final k in ['issueDate', 'expiryDate'])
+          if (b[k] != null) k: '${(b[k] as String).substring(0, 10)}T00:00:00.000Z',
+      };
+
   // ------------------------------------------------------------ routing
 
   Object? handle(String method, String path, DemoJson body, Map<String, dynamic> query, DemoApi api) {
@@ -483,7 +531,33 @@ class DemoStore {
     final finance = role != 'SUPERVISOR';
     final key = '$method ${seg.isEmpty ? '' : seg.first}';
 
+    if (seg.isNotEmpty && (seg.first == 'documents' || seg.first == 'vehicles') && role != 'ADMIN' && !(rolePerms[role]?.contains(Perm.manageDocuments) ?? false)) {
+      throw ApiException('You do not have permission for this action', statusCode: 403);
+    }
+
     switch (key) {
+      case 'GET vehicles':
+        return [for (final v in vehicles) _vehicle(v)];
+      case 'POST vehicles':
+        return _vehicle(_add(vehicles, 'v', body));
+      case 'PATCH vehicles':
+        return _vehicle(_patch(vehicles, seg[1], body));
+      case 'DELETE vehicles':
+        _remove(vehicles, seg[1]);
+        documents.removeWhere((d) => d['vehicleId'] == seg[1]);
+        return {'success': true};
+      case 'GET documents':
+        if (seg.length > 1) return users.where((u) => u['active'] != false).toList();
+        return [for (final d in documents) _document(d)]..sort((a, b) => (a['daysLeft'] as int).compareTo(b['daysLeft'] as int));
+      case 'POST documents':
+        if (seg.length > 2) return _document(_patch(documents, seg[1], {'fileName': body['fileName']}));
+        return _document(_add(documents, 'd', _documentDates(body)));
+      case 'PATCH documents':
+        return _document(_patch(documents, seg[1], _documentDates(body)));
+      case 'DELETE documents':
+        if (seg.length > 2) return _document(_patch(documents, seg[1], {'fileName': null}));
+        _remove(documents, seg[1]);
+        return {'success': true};
       case 'GET auth':
         return api.me;
       case 'POST auth':

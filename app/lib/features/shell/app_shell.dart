@@ -417,7 +417,7 @@ class _MobileShell extends ConsumerWidget {
 
   /// Tabs on the bar: the first two and last two primary destinations around the add button.
   List<NavItem> get _tabs {
-    final primary = items.where((i) => i.path != '/settings' && i.path != '/users' && i.path != '/clients').toList();
+    final primary = items.where((i) => i.path != '/settings' && i.path != '/users' && i.path != '/clients' && i.path != '/documents').toList();
     return primary.take(4).toList();
   }
 
@@ -553,6 +553,7 @@ class _MobileShell extends ConsumerWidget {
       if (role.canRecordSite) (LucideIcons.notebookPen, 'Daily report', 'Open a project, then Site work', BadgeTone.success, () => context.go('/projects?status=ONGOING')),
       if (role.canWriteFinance) (LucideIcons.receiptText, 'New invoice', 'Raise an invoice with VAT', BadgeTone.violet, () => context.go('/accounts')),
       if (role.canManageClients) (LucideIcons.building2, 'New client', 'Company, TRN and contacts', BadgeTone.info, () => context.go('/clients')),
+      if (role.canManageDocuments) (LucideIcons.idCard, 'Vehicle & staff docs', 'Check expiry dates', BadgeTone.warning, () => context.go('/documents')),
       (LucideIcons.bell, 'Alerts', 'Deadlines, payments and more', BadgeTone.warning, () => context.go('/notifications')),
     ];
     showAppSheet<void>(

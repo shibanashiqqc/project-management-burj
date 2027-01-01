@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:burj_pm/core/api_client.dart';
 import 'package:burj_pm/core/models.dart';
 import 'package:burj_pm/core/providers.dart' show showDemoLogin;
+import 'package:burj_pm/core/router.dart';
 
 import 'fake_api.dart';
 
@@ -300,5 +301,54 @@ void main() {
     expect(Role.admin.canWriteFinance, isTrue);
     expect(AttachmentCategory.uploadableBy(Role.engineer, onProject: false), isEmpty);
     expect(AttachmentCategory.uploadableBy(Role.engineer), contains(AttachmentCategory.finalPhoto));
+  });
+
+  Map<String, dynamic> docJson(String id, String status, int days, {bool vehicle = true}) => {
+        'id': id, 'type': vehicle ? 'VEHICLE_INSURANCE' : 'PASSPORT', 'expiryDate': '2027-02-01T00:00:00.000Z', 'status': status, 'daysLeft': days,
+        if (vehicle) ...{'vehicleId': 'v1', 'vehicle': {'id': 'v1', 'name': 'Hilux', 'plateNumber': 'DUBAI A 1'}}
+        else ...{'userId': 'e1', 'user': {'id': 'e1', 'name': 'Worker One', 'role': 'EMPLOYEE'}},
+      };
+
+  for (final size in const [Size(1400, 900), Size(400, 850)]) {
+    testWidgets('vehicle and staff documents list, filter and save (${size.width.toInt()} wide)', (tester) async {
+      Map<String, dynamic>? sent;
+      await pumpApp(tester, role: 'MANAGER', size: size, extra: {
+        'GET /documents': (_) => [docJson('d1', 'EXPIRED', -3), docJson('d2', 'VALID', 200, vehicle: false)],
+        'GET /vehicles': (_) => [{'id': 'v1', 'name': 'Hilux', 'plateNumber': 'DUBAI A 1'}],
+        'GET /documents/staff': (_) => [{'id': 'e1', 'name': 'Worker One', 'role': 'EMPLOYEE'}],
+        'PATCH /documents/d1': (b) {
+          sent = (b as Map).cast<String, dynamic>();
+          return docJson('d1', 'VALID', 300);
+        },
+      });
+      ProviderScope.containerOf(tester.element(find.byType(BurjApp))).read(routerProvider).go('/documents');
+      await tester.pumpAndSettle();
+      expect(find.text('Hilux'), findsOneWidget);
+      expect(find.text('Worker One'), findsOneWidget);
+      expect(find.textContaining('Expired 3 days ago'), findsOneWidget);
+
+      await tester.tap(find.text('Staff'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hilux'), findsNothing);
+      await tester.tap(find.text('All'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Hilux'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit document'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(sent?['expiryDate'], '2027-02-01');
+      expect(sent?['type'], 'VEHICLE_INSURANCE');
+      expect(find.text('Edit document'), findsNothing);
+    });
+  }
+
+  testWidgets('roles without the privilege do not see vehicle and staff documents', (tester) async {
+    await pumpApp(tester, role: 'SUPERVISOR');
+    expect(find.text('Vehicle & staff docs'), findsNothing);
+    ProviderScope.containerOf(tester.element(find.byType(BurjApp))).read(routerProvider).go('/documents');
+    await tester.pumpAndSettle();
+    expect(find.text('Vehicle & staff documents'), findsNothing);
   });
 }
